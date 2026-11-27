@@ -1,20 +1,86 @@
+import { useState } from "react";
 import type { ChatView, StreamingPartial, UiBlock, UiMessage } from "../../../server/src/shared/protocol.ts";
 import { Markdown } from "./Markdown.tsx";
 import { NotesPill, Pill, ThinkingPill, ToolCallPill } from "./Pills.tsx";
+import { useLounge } from "../store.ts";
+import { wsSend } from "../ws.ts";
 
-function UserMessage({ msg }: { msg: Extract<UiMessage, { kind: "user" }> }) {
+async function copyText(text: string) {
+  try {
+    await navigator.clipboard.writeText(text);
+    useLounge.getState().toast("copied");
+  } catch {
+    useLounge.getState().toast("copy failed");
+  }
+}
+
+/** Inline editor for branching from a user message (pi fork → edit → resubmit). */
+function BranchEditor({ chatId, original, onDone }: { chatId: string; original: string; onDone: () => void }) {
+  const [text, setText] = useState(original);
+  const [sending, setSending] = useState(false);
+
+  const submit = () => {
+    if (!text.trim() || sending) return;
+    setSending(true);
+    // One atomic server-side flow: find entry → fork → resync → prompt.
+    wsSend({ t: "branch", chatId, matchText: original, message: text });
+    onDone();
+  };
+
   return (
-    <div className="flex justify-end">
-      <div className="max-w-[85%] rounded-2xl rounded-br-md border border-edge bg-surface2 px-4 py-2.5 text-[15px] leading-relaxed">
-        {msg.images.length > 0 && (
-          <div className="mb-2 flex flex-wrap gap-2">
-            {msg.images.map((img, i) => (
-              <img key={i} src={`data:${img.mimeType};base64,${img.data}`} alt="" className="max-h-40 rounded-lg" />
-            ))}
-          </div>
-        )}
-        {msg.text && <div className="whitespace-pre-wrap">{msg.text}</div>}
+    <div className="mt-2 rounded-2xl border border-accent/40 bg-accent-soft p-2.5">
+      <textarea
+        autoFocus
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+        rows={3}
+        className="w-full resize-none bg-transparent text-[14px] leading-relaxed text-ink outline-none"
+        onKeyDown={(e) => {
+          if (e.key === "Enter" && !e.shiftKey) {
+            e.preventDefault();
+            submit();
+          }
+          if (e.key === "Escape") onDone();
+        }}
+      />
+      <div className="mt-1.5 flex justify-end gap-2">
+        <button onClick={onDone} className="rounded-lg px-3 py-1 text-xs text-muted hover:text-ink">
+          Cancel
+        </button>
+        <button onClick={submit} disabled={sending} className="rounded-lg bg-accent px-3 py-1 text-xs font-medium text-base disabled:opacity-50">
+          ⑂ Branch from here
+        </button>
       </div>
+    </div>
+  );
+}
+
+function UserMessage({ msg, chatId, editing, onEdit }: { msg: Extract<UiMessage, { kind: "user" }>; chatId: string | null; editing: boolean; onEdit: () => void }) {
+  return (
+    <div className="group flex flex-col items-end">
+      <div className="flex max-w-[85%] items-start gap-1.5">
+        <div className="flex shrink-0 flex-col gap-1 pt-1 opacity-0 transition-opacity group-hover:opacity-100">
+          <button onClick={() => void copyText(msg.text)} className="text-xs text-faint hover:text-ink" title="copy">
+            📋
+          </button>
+          {chatId && (
+            <button onClick={onEdit} className="text-xs text-faint hover:text-ink" title="edit — branches from here">
+              ✏️
+            </button>
+          )}
+        </div>
+        <div className="min-w-0 rounded-2xl rounded-br-md border border-edge bg-surface2 px-4 py-2.5 text-[15px] leading-relaxed">
+          {msg.images.length > 0 && (
+            <div className="mb-2 flex flex-wrap gap-2">
+              {msg.images.map((img, i) => (
+                <img key={i} src={`data:${img.mimeType};base64,${img.data}`} alt="" className="max-h-40 rounded-lg" />
+              ))}
+            </div>
+          )}
+          {msg.text && <div className="whitespace-pre-wrap">{msg.text}</div>}
+        </div>
+      </div>
+      {editing && chatId && <div className="w-full max-w-[85%]"><BranchEditor chatId={chatId} original={msg.text} onDone={onEdit} /></div>}
     </div>
   );
 }
@@ -45,13 +111,24 @@ export function AssistantMessage({
   const earlier = blocks.slice(0, lastToolIdx + 1);
 
   return (
-    <div className="min-w-0">
+    <div className="group min-w-0">
       {earlier.map((b, i) => (
         <BlockPill key={i} block={b} results={results} />
       ))}
       {answerText ? (
-        <div className={streaming ? "caret" : ""}>
-          <Markdown text={answerText} />
+        <div className="flex items-start gap-1.5">
+          <div className={`min-w-0 flex-1 ${streaming ? "caret" : ""}`}>
+            <Markdown text={answerText} />
+          </div>
+          {!streaming && (
+            <button
+              onClick={() => void copyText(answerText)}
+              className="shrink-0 pt-1 text-xs text-faint opacity-0 transition-opacity hover:text-ink group-hover:opacity-100"
+              title="copy answer"
+            >
+              📋
+            </button>
+          )}
         </div>
       ) : streaming ? (
         <span className="dot-pulse text-accent">working…</span>
@@ -103,8 +180,9 @@ export function resultIndex(messages: UiMessage[]): Map<string, UiMessage> {
   return map;
 }
 
-export function MessageList({ view }: { view: Pick<ChatView, "messages" | "streaming"> }) {
+export function MessageList({ view, chatId }: { view: Pick<ChatView, "messages" | "streaming">; chatId?: string | null }) {
   const results = resultIndex(view.messages);
+  const [editingId, setEditingId] = useState<string | null>(null);
   const matchedResults = new Set(
     view.messages.flatMap((m) => (m.kind === "assistant" ? m.blocks.filter((b) => b.type === "toolCall").map((b) => (b as any).id) : [])),
   );
@@ -113,7 +191,7 @@ export function MessageList({ view }: { view: Pick<ChatView, "messages" | "strea
       {view.messages.map((m) => {
         switch (m.kind) {
           case "user":
-            return <UserMessage key={m.id} msg={m} />;
+            return <UserMessage key={m.id} msg={m} chatId={chatId ?? null} editing={editingId === m.id} onEdit={() => setEditingId(editingId === m.id ? null : m.id)} />;
           case "assistant":
             return (
               <div key={m.id} className="min-w-0">

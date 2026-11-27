@@ -23,6 +23,28 @@ body,
   height: 100%;
 }
 
+/* ---------- soft light theme ---------- */
+:root {
+  color-scheme: dark;
+  --color-codebg: #0f0d0b;
+}
+[data-theme="light"] {
+  color-scheme: light;
+  --color-base: #faf5ec;
+  --color-surface: #f3ecdf;
+  --color-surface2: #ebe1cd;
+  --color-surface3: #e1d5bc;
+  --color-edge: #d8cbaf;
+  --color-ink: #2d271d;
+  --color-muted: #6e6250;
+  --color-faint: #a39478;
+  --color-accent: #9c671c;
+  --color-accent-soft: #9c671c1f;
+  --color-rose: #ad4f3d;
+  --color-sage: #567a48;
+  --color-codebg: #f8f2e6;
+}
+
 body {
   background: var(--color-base);
   color: var(--color-ink);
@@ -140,7 +162,7 @@ body {
   font-family: var(--font-mono);
 }
 .prose-lounge pre {
-  background: #0f0d0b;
+  background: var(--color-codebg);
   border: 1px solid var(--color-edge);
   border-radius: 10px;
   padding: 12px 14px;
@@ -165,7 +187,42 @@ body {
   padding: 0.25em 0;
 }
 
-/* highlight.js — warm dark */
+/* highlight.js — warm dark (light overrides below) */
+[data-theme="light"] .hljs {
+  color: #2d271d;
+}
+[data-theme="light"] .hljs-comment,
+[data-theme="light"] .hljs-quote {
+  color: #a39478;
+}
+[data-theme="light"] .hljs-keyword,
+[data-theme="light"] .hljs-selector-tag,
+[data-theme="light"] .hljs-literal {
+  color: #ad4f3d;
+}
+[data-theme="light"] .hljs-string,
+[data-theme="light"] .hljs-regexp {
+  color: #567a48;
+}
+[data-theme="light"] .hljs-number,
+[data-theme="light"] .hljs-built_in {
+  color: #9c671c;
+}
+[data-theme="light"] .hljs-title,
+[data-theme="light"] .hljs-title.function_,
+[data-theme="light"] .hljs-section {
+  color: #8a5a10;
+}
+[data-theme="light"] .hljs-attr,
+[data-theme="light"] .hljs-attribute,
+[data-theme="light"] .hljs-variable,
+[data-theme="light"] .hljs-template-variable {
+  color: #3f6e8a;
+}
+[data-theme="light"] .hljs-type,
+[data-theme="light"] .hljs-class .hljs-title {
+  color: #2e6e8a;
+}
 .hljs {
   color: #e9e3d8;
 }

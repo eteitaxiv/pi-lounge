@@ -69,6 +69,10 @@ export class ChatManager {
     for (const l of this.listeners) l.onListChanged();
   }
 
+  private emitState(view: ChatView): void {
+    for (const l of this.listeners) l.onState(view);
+  }
+
   list(): LiveChatSummary[] {
     return [...this.chats.values()].map((c) => ({
       chatId: c.chatId,
@@ -202,6 +206,65 @@ export class ChatManager {
     if (!c) throw new Error("chat not found");
     const data = await c.child.send({ type: "get_available_models" });
     return data?.models ?? [];
+  }
+
+  async thinkingLevels(chatId: string): Promise<string[]> {
+    const c = this.chats.get(chatId);
+    if (!c) throw new Error("chat not found");
+    const data = await c.child.send({ type: "get_available_thinking_levels" });
+    return data?.levels ?? ["off"];
+  }
+
+  async rename(chatId: string, name: string): Promise<void> {
+    const c = this.chats.get(chatId);
+    if (!c) throw new Error("chat not found");
+    await c.child.send({ type: "set_session_name", name });
+    this.emitListChanged();
+  }
+
+  /** User messages available for branching, with their real entry ids. */
+  async forkMessages(chatId: string): Promise<Array<{ entryId: string; text: string }>> {
+    const c = this.chats.get(chatId);
+    if (!c) throw new Error("chat not found");
+    const data = await c.child.send({ type: "get_fork_messages" });
+    return data?.messages ?? [];
+  }
+
+  /** Fork from a user message, then re-sync the transcript to the new branch. */
+  async fork(chatId: string, entryId: string): Promise<{ text: string | null; cancelled: boolean }> {
+    const c = this.chats.get(chatId);
+    if (!c) throw new Error("chat not found");
+    const res = await c.child.send({ type: "fork", entryId });
+    if (res?.cancelled) return { text: null, cancelled: true };
+    await this.resync(chatId);
+    return { text: res?.text ?? null, cancelled: false };
+  }
+
+  /**
+   * Full edit-a-message flow, atomic on the server: find the entry by its
+   * text, fork from it, re-sync, then prompt with the edited text. Doing this
+   * client-side races (the resync state re-renders the UI mid-flow).
+   */
+  async branch(chatId: string, matchText: string, message: string): Promise<void> {
+    const forks = await this.forkMessages(chatId);
+    const hit = [...forks].reverse().find((m) => m.text === matchText);
+    if (!hit) throw new Error("could not find the message to branch from");
+    const res = await this.fork(chatId, hit.entryId);
+    if (res.cancelled) throw new Error("branch cancelled");
+    await this.prompt(chatId, message);
+  }
+
+  /** Rebuild the view from pi's message list (after branch switches). */
+  async resync(chatId: string): Promise<void> {
+    const c = this.chats.get(chatId);
+    if (!c) throw new Error("chat not found");
+    const msgs = await c.child.send({ type: "get_messages" });
+    c.view.reset();
+    c.view.seedFromAgentMessages(msgs?.messages ?? []);
+    const state = await c.child.send({ type: "get_state" });
+    c.view.applyState(state);
+    this.emitState(this.snapshot(chatId)!);
+    this.emitListChanged();
   }
 
   respondExtensionUi(chatId: string, id: string, response: any): void {

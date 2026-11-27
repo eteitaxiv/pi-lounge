@@ -106,7 +106,15 @@ export type ClientMessage =
   | { t: "prompt"; chatId: string; message: string; images?: UiImage[] }
   | { t: "abort"; chatId: string }
   | { t: "close"; chatId: string }
-  | { t: "ui_response"; chatId: string; id: string; response: any };
+  | { t: "ui_response"; chatId: string; id: string; response: any }
+  | { t: "models"; chatId: string }
+  | { t: "thinking_levels"; chatId: string }
+  | { t: "set_model"; chatId: string; provider: string; modelId: string }
+  | { t: "set_thinking"; chatId: string; level: string }
+  | { t: "rename"; chatId: string; name: string }
+  | { t: "fork_messages"; chatId: string }
+  | { t: "fork"; chatId: string; entryId: string }
+  | { t: "branch"; chatId: string; matchText: string; message: string };
 
 // ---- WebSocket server → client ----
 export type ServerMessage =
@@ -115,4 +123,8 @@ export type ServerMessage =
   | { t: "chat:update"; chatId: string } & ChatUpdate
   | { t: "chat:ui"; chatId: string; request: ExtensionUiRequest }
   | { t: "chat:ended"; chatId: string; reason: string }
+  | { t: "models"; chatId: string; models: any[] }
+  | { t: "thinking_levels"; chatId: string; levels: string[] }
+  | { t: "fork_messages"; chatId: string; messages: { entryId: string; text: string }[] }
+  | { t: "fork_result"; chatId: string; text: string | null; cancelled: boolean }
   | { t: "error"; message: string };

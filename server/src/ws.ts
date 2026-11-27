@@ -19,7 +19,8 @@ export function registerWs(app: FastifyInstance, manager: ChatManager) {
       onExtensionUi: (chatId, request) => send({ t: "chat:ui", chatId, request }),
       onEnded: (chatId, reason) => send({ t: "chat:ended", chatId, reason }),
       onListChanged: () => send({ t: "snapshot", chats: manager.list() }),
-      onState: () => {}, // unused; state is pushed directly in handlers below
+      // Full-state pushes (resync after branch switches, etc.)
+      onState: (view) => send({ t: "chat:state", view }),
     };
     manager.addListener(listener);
 
@@ -62,6 +63,38 @@ export function registerWs(app: FastifyInstance, manager: ChatManager) {
             break;
           case "ui_response":
             manager.respondExtensionUi(msg.chatId, msg.id, msg.response);
+            break;
+          case "models": {
+            const models = await manager.availableModels(msg.chatId);
+            send({ t: "models", chatId: msg.chatId, models });
+            break;
+          }
+          case "thinking_levels": {
+            const levels = await manager.thinkingLevels(msg.chatId);
+            send({ t: "thinking_levels", chatId: msg.chatId, levels });
+            break;
+          }
+          case "set_model":
+            await manager.setModel(msg.chatId, msg.provider, msg.modelId);
+            break;
+          case "set_thinking":
+            await manager.setThinking(msg.chatId, msg.level);
+            break;
+          case "rename":
+            await manager.rename(msg.chatId, msg.name);
+            break;
+          case "fork_messages": {
+            const messages = await manager.forkMessages(msg.chatId);
+            send({ t: "fork_messages", chatId: msg.chatId, messages });
+            break;
+          }
+          case "fork": {
+            const res = await manager.fork(msg.chatId, msg.entryId);
+            send({ t: "fork_result", chatId: msg.chatId, text: res.text, cancelled: res.cancelled });
+            break;
+          }
+          case "branch":
+            await manager.branch(msg.chatId, msg.matchText, msg.message);
             break;
           default:
             break;

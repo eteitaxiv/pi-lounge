@@ -263,6 +263,13 @@ export class ChatViewAssembler {
     if (typeof state?.isStreaming === "boolean") this.meta.running = state.isStreaming;
   }
 
+  /** Wipe the transcript (used before re-seeding after a branch switch). */
+  reset(): void {
+    this.messages = [];
+    this.streaming = null;
+    this.lastAssistantId = null;
+  }
+
   /** Seed messages from a historical session (AgentMessage[] from get_messages). */
   seedFromAgentMessages(messages: any[]): void {
     for (const msg of messages) {

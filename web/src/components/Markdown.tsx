@@ -4,6 +4,7 @@ import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
+import { useLounge } from "../store.ts";
 
 /** Rewrite local filesystem paths in markdown images to our raw file API. */
 function imgSrc(src: string): string {
@@ -12,34 +13,45 @@ function imgSrc(src: string): string {
   return `/api/fs?path=${encodeURIComponent(src)}`;
 }
 
-let mermaidPromise: Promise<any> | null = null;
+const mermaidPromises: Record<string, Promise<any>> = {};
 let mermaidCounter = 0;
 
 function Mermaid({ chart }: { chart: string }) {
   const [svg, setSvg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const theme = useLounge((s) => s.theme);
   useEffect(() => {
     let cancelled = false;
     (async () => {
       try {
-        if (!mermaidPromise) {
-          mermaidPromise = import("mermaid").then((m) => {
+        if (!mermaidPromises[theme]) {
+          mermaidPromises[theme] = import("mermaid").then((m) => {
             m.default.initialize({
               startOnLoad: false,
-              theme: "dark",
-              themeVariables: {
-                background: "#131110",
-                primaryColor: "#242019",
-                primaryTextColor: "#e9e3d8",
-                primaryBorderColor: "#332d23",
-                lineColor: "#a2967f",
-                textColor: "#e9e3d8",
-              },
+              theme: theme === "light" ? "neutral" : "dark",
+              themeVariables:
+                theme === "light"
+                  ? {
+                      background: "#faf5ec",
+                      primaryColor: "#ebe1cd",
+                      primaryTextColor: "#2d271d",
+                      primaryBorderColor: "#d8cbaf",
+                      lineColor: "#6e6250",
+                      textColor: "#2d271d",
+                    }
+                  : {
+                      background: "#131110",
+                      primaryColor: "#242019",
+                      primaryTextColor: "#e9e3d8",
+                      primaryBorderColor: "#332d23",
+                      lineColor: "#a2967f",
+                      textColor: "#e9e3d8",
+                    },
             });
             return m.default;
           });
         }
-        const mermaid = await mermaidPromise;
+        const mermaid = await mermaidPromises[theme];
         const { svg } = await mermaid.render(`lounge-mmd-${++mermaidCounter}`, chart);
         if (!cancelled) setSvg(svg);
       } catch (e: any) {
@@ -49,7 +61,7 @@ function Mermaid({ chart }: { chart: string }) {
     return () => {
       cancelled = true;
     };
-  }, [chart]);
+  }, [chart, theme]);
   if (error) {
     return (
       <pre className="text-xs text-rose" style={{ whiteSpace: "pre-wrap" }}>

@@ -40,6 +40,21 @@ export function registerRoutes(app: FastifyInstance, scanner: SessionScanner) {
     return data;
   });
 
+  app.delete("/api/session", async (req, reply) => {
+    const file = (req.query as any)?.file;
+    if (typeof file !== "string" || !file.endsWith(".jsonl")) {
+      return reply.code(400).send({ error: "file query param required" });
+    }
+    const full = expand(file);
+    // Guard: only delete inside pi's session store.
+    if (!full.startsWith(scanner.root)) {
+      return reply.code(403).send({ error: "outside session store" });
+    }
+    const ok = await scanner.delete(full);
+    if (!ok) return reply.code(404).send({ error: "session not found" });
+    return { ok: true };
+  });
+
   // --- Workspace files (bookshelf, not cockpit) ---
   app.get("/api/fs", async (req, reply) => {
     const raw = (req.query as any)?.path;

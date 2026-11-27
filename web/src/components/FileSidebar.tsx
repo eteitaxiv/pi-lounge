@@ -51,8 +51,8 @@ export function FileSidebar({
 
   return (
     <div className="flex h-full flex-col">
-      <div className="flex items-center gap-1 border-b border-edge px-3 py-2 text-xs text-muted">
-        <button onClick={() => setDir(null)} className="rounded px-1 hover:text-ink" title="home">
+      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-edge px-3 text-xs text-muted">
+        <button onClick={() => setDir(null)} className="flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-surface2 hover:text-ink" title="home">
           ⌂
         </button>
         <span className="truncate" title={dir ?? ""}>
@@ -60,8 +60,8 @@ export function FileSidebar({
         </span>
       </div>
       {preview && (
-        <div className="flex items-center justify-between gap-2 border-b border-edge px-3 py-1.5 text-xs">
-          <span className="truncate text-accent" title={preview.path}>
+        <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-edge px-3">
+          <span className="truncate text-xs text-accent" title={preview.path}>
             {preview.name}
           </span>
           <button
@@ -90,9 +90,9 @@ export function FileSidebar({
               key={entry.path}
               onClick={() => (entry.dir ? setDir(entry.path) : openFile(entry))}
               onDoubleClick={() => !entry.dir && onInsert(entry.path)}
-              className="flex w-full items-center gap-2 px-3 py-1.5 text-left text-[13px] text-muted transition-colors hover:bg-surface2 hover:text-ink"
+              className="flex h-8 w-full items-center gap-2 px-3 text-left text-[13px] text-muted transition-colors hover:bg-surface2 hover:text-ink"
             >
-              <span className="shrink-0 text-xs">{entry.dir ? "📁" : fileEmoji(entry.name)}</span>
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center text-xs">{entry.dir ? "📁" : fileEmoji(entry.name)}</span>
               <span className="truncate">{entry.name}</span>
             </button>
           ))}

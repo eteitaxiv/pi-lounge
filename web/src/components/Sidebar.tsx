@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import type { LiveChatSummary, SessionSummary } from "../../../server/src/shared/protocol.ts";
 import { useLounge } from "../store.ts";
 import { fetchSession } from "../api.ts";
@@ -24,6 +24,7 @@ function WorkspaceTag({ cwd }: { cwd: string }) {
 
 export function Sidebar() {
   const { liveChats, sessions, search, setSearch, activeChatId, views, refreshSessions } = useLounge();
+  const [showAll, setShowAll] = useState(false);
 
   const groups = useMemo(() => {
     const q = search.toLowerCase();
@@ -39,6 +40,10 @@ export function Sidebar() {
     }
     return out;
   }, [sessions, search]);
+
+  // Recent groups show by default; the long tail hides behind "show more".
+  const visibleGroups = showAll || search ? groups : groups.slice(0, 3);
+  const hiddenCount = groups.slice(3).reduce((n, [, items]) => n + items.length, 0);
 
   const openSession = async (file: string) => {
     const h = await fetchSession(file);
@@ -101,7 +106,7 @@ export function Sidebar() {
           </div>
         )}
 
-        {groups.map(([label, items]) => (
+        {visibleGroups.map(([label, items]) => (
           <div key={label}>
             <div className="px-2 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-wider text-faint">{label}</div>
             {items.map((s) => {
@@ -123,7 +128,23 @@ export function Sidebar() {
             })}
           </div>
         ))}
-        <button onClick={() => void refreshSessions()} className="mt-4 w-full px-2 text-left text-[11px] text-faint hover:text-muted">
+        {!showAll && hiddenCount > 0 && (
+          <button
+            onClick={() => setShowAll(true)}
+            className="mt-3 w-full rounded-lg px-2.5 py-2 text-left text-[12px] text-faint transition-colors hover:bg-surface2 hover:text-muted"
+          >
+            ▾ Show more ({hiddenCount} older chats)
+          </button>
+        )}
+        {showAll && groups.length > 3 && (
+          <button
+            onClick={() => setShowAll(false)}
+            className="mt-3 w-full rounded-lg px-2.5 py-2 text-left text-[12px] text-faint transition-colors hover:bg-surface2 hover:text-muted"
+          >
+            ▴ Show less
+          </button>
+        )}
+        <button onClick={() => void refreshSessions()} className="mt-1 w-full px-2 text-left text-[11px] text-faint hover:text-muted">
           ⟳ refresh
         </button>
       </div>

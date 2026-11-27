@@ -56,7 +56,7 @@ export function Pill({
         {children && <span className="shrink-0 text-faint">{open ? "▾" : "▸"}</span>}
       </button>
       {open && children && (
-        <div className="mt-1.5 max-h-72 overflow-auto rounded-xl border border-edge bg-[#0f0d0b] p-3 text-xs leading-relaxed text-muted">
+        <div className="mt-1.5 max-h-72 overflow-auto rounded-xl border border-edge bg-[var(--color-codebg)] p-3 text-xs leading-relaxed text-muted">
           {children}
         </div>
       )}

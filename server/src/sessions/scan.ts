@@ -1,4 +1,4 @@
-import { readdir, readFile, stat } from "node:fs/promises";
+import { readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import type { SessionSummary } from "../shared/protocol.ts";
@@ -77,5 +77,14 @@ export class SessionScanner {
     if (text === null) return null;
     const parsed = parseSession(text);
     return { summary, messages: branchToMessages(parsed.branch) };
+  }
+
+  /** Delete a session file (guarded by routes to stay inside the store). */
+  async delete(file: string): Promise<boolean> {
+    const st = await stat(file).catch(() => null);
+    if (!st?.isFile()) return false;
+    await rm(file, { force: true });
+    this.cache.delete(file);
+    return true;
   }
 }

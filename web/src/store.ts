@@ -14,6 +14,22 @@ export interface HistoricalView {
   messages: UiMessage[];
 }
 
+export type Theme = "dark" | "light";
+
+export function applyTheme(theme: Theme) {
+  document.documentElement.dataset.theme = theme;
+  const meta = document.querySelector('meta[name="theme-color"]');
+  if (meta) meta.setAttribute("content", theme === "light" ? "#faf5ec" : "#131110");
+}
+
+export function initialTheme(): Theme {
+  try {
+    const saved = localStorage.getItem("lounge.theme");
+    if (saved === "light" || saved === "dark") return saved;
+  } catch {}
+  return window.matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark";
+}
+
 interface LoungeState {
   // connection
   connected: boolean;
@@ -32,6 +48,12 @@ interface LoungeState {
   search: string;
   toasts: { id: number; text: string }[];
   defaultWorkspace: string | null;
+  theme: Theme;
+  // request/response payloads (settings popover, branching)
+  modelsPayload: { chatId: string; models: any[] } | null;
+  thinkingLevelsPayload: { chatId: string; levels: string[] } | null;
+  forkListPayload: { chatId: string; messages: Array<{ entryId: string; text: string }> } | null;
+  forkResultPayload: { chatId: string; text: string | null; cancelled: boolean } | null;
 
   setConnected: (v: boolean) => void;
   applyServerMessage: (msg: ServerMessage) => void;
@@ -43,6 +65,8 @@ interface LoungeState {
   setSearch: (s: string) => void;
   toast: (text: string) => void;
   setDefaultWorkspace: (ws: string) => void;
+  setTheme: (t: Theme) => void;
+  toggleTheme: () => void;
 }
 
 let toastSeq = 0;
@@ -69,6 +93,11 @@ export const useLounge = create<LoungeState>((set, get) => ({
   search: "",
   toasts: [],
   defaultWorkspace: null,
+  theme: "dark",
+  modelsPayload: null,
+  thinkingLevelsPayload: null,
+  forkListPayload: null,
+  forkResultPayload: null,
 
   setConnected: (v) => set({ connected: v }),
 
@@ -156,6 +185,18 @@ export const useLounge = create<LoungeState>((set, get) => ({
         void get().refreshSessions();
         break;
       }
+      case "models":
+        set({ modelsPayload: { chatId: msg.chatId, models: msg.models } });
+        break;
+      case "thinking_levels":
+        set({ thinkingLevelsPayload: { chatId: msg.chatId, levels: msg.levels } });
+        break;
+      case "fork_messages":
+        set({ forkListPayload: { chatId: msg.chatId, messages: msg.messages } });
+        break;
+      case "fork_result":
+        set({ forkResultPayload: { chatId: msg.chatId, text: msg.text, cancelled: msg.cancelled } });
+        break;
       case "error":
         get().toast(msg.message);
         break;
@@ -199,5 +240,17 @@ export const useLounge = create<LoungeState>((set, get) => ({
     setTimeout(() => {
       set({ toasts: get().toasts.filter((t) => t.id !== id) });
     }, 4500);
+  },
+
+  setTheme: (t) => {
+    set({ theme: t });
+    applyTheme(t);
+    try {
+      localStorage.setItem("lounge.theme", t);
+    } catch {}
+  },
+
+  toggleTheme: () => {
+    get().setTheme(get().theme === "dark" ? "light" : "dark");
   },
 }));

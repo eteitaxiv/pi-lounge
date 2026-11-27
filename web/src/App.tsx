@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useLounge } from "./store.ts";
+import { initialTheme, useLounge } from "./store.ts";
 import { startWs, wsSend } from "./ws.ts";
 import { fetchHealth } from "./api.ts";
 import { Sidebar } from "./components/Sidebar.tsx";
@@ -7,6 +7,8 @@ import { FileSidebar } from "./components/FileSidebar.tsx";
 import { MessageList } from "./components/MessageList.tsx";
 import { Composer } from "./components/Composer.tsx";
 import { ExtensionBubbles } from "./components/ExtensionBubbles.tsx";
+import { SettingsPopover } from "./components/SettingsPopover.tsx";
+import { ChatMenu } from "./components/ChatMenu.tsx";
 
 function useIsMobile() {
   const [mobile, setMobile] = useState(() => window.matchMedia("(max-width: 899px)").matches);
@@ -19,8 +21,8 @@ function useIsMobile() {
   return mobile;
 }
 
-function Header({ onInsert }: { onInsert?: (p: string) => void }) {
-  const { leftOpen, rightOpen, toggleLeft, toggleRight, connected, activeChatId, views, history } = useLounge();
+function Header() {
+  const { leftOpen, rightOpen, toggleLeft, toggleRight, connected, activeChatId, views, history, theme, toggleTheme } = useLounge();
   const view = activeChatId ? views[activeChatId] : null;
 
   const title = view?.title ?? view?.sessionName ?? history?.summary.title ?? "Pi Lounge";
@@ -47,6 +49,11 @@ function Header({ onInsert }: { onInsert?: (p: string) => void }) {
           {view.thinkingLevel && view.thinkingLevel !== "off" ? ` · ${view.thinkingLevel}` : ""}
         </span>
       )}
+      {activeChatId && <SettingsPopover chatId={activeChatId} />}
+      {(view || history) && <ChatMenu variant={view ? "live" : "history"} />}
+      <button onClick={toggleTheme} className="rounded-lg px-2 py-1 text-sm text-faint transition-colors hover:bg-surface2 hover:text-ink" title={theme === "dark" ? "switch to light" : "switch to dark"}>
+        {theme === "dark" ? "☀️" : "🌙"}
+      </button>
       <span className={`h-2 w-2 shrink-0 rounded-full ${connected ? "bg-sage" : "bg-rose dot-pulse"}`} title={connected ? "connected" : "reconnecting…"} />
       <button
         onClick={toggleRight}
@@ -55,7 +62,6 @@ function Header({ onInsert }: { onInsert?: (p: string) => void }) {
       >
         🗂️
       </button>
-      {onInsert && null}
     </header>
   );
 }
@@ -105,10 +111,11 @@ export default function App() {
   const isMobile = useIsMobile();
   const { leftOpen, rightOpen, activeChatId, views, history, defaultWorkspace, liveChats } = useLounge();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
-  const [insertTarget, setInsertTarget] = useState<string | null>(null);
   const view = activeChatId ? views[activeChatId] : null;
 
   useEffect(() => {
+    // theme before anything renders visibly
+    useLounge.getState().setTheme(initialTheme());
     startWs();
     void useLounge.getState().refreshSessions();
     fetchHealth()
@@ -127,7 +134,6 @@ export default function App() {
   const setDraft = (chatId: string) => (s: string) => setDrafts((d) => ({ ...d, [chatId]: s }));
   const onInsert = (path: string) => {
     if (activeChatId) setDrafts((d) => ({ ...d, [activeChatId]: (d[activeChatId] ?? "") + (d[activeChatId] ? "\n" : "") + path }));
-    setInsertTarget(null);
   };
 
   const workspaceRoot = view?.cwd ?? history?.summary.cwd ?? defaultWorkspace ?? "~";
@@ -157,7 +163,7 @@ export default function App() {
         {view ? (
           <>
             <ScrollArea>
-              <MessageList view={view} />
+              <MessageList view={view} chatId={view.chatId} />
               <div className="px-4 pb-4">
                 <ExtensionBubbles chatId={view.chatId} requests={view.extensionUi} />
               </div>
@@ -168,7 +174,7 @@ export default function App() {
         ) : history ? (
           <>
             <ScrollArea>
-              <MessageList view={{ messages: history.messages, streaming: null }} />
+              <MessageList view={{ messages: history.messages, streaming: null }} chatId={null} />
             </ScrollArea>
             <div className="safe-bottom flex justify-center px-4 pb-3">
               <button
@@ -203,7 +209,6 @@ export default function App() {
           </div>
         ))}
       </div>
-      {insertTarget && null}
     </div>
   );
 }
