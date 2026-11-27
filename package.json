@@ -1,0 +1,19 @@
+{
+  "name": "pi-lounge",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chat-first web UI for the pi agent — a personal assistant surface, not a coding IDE.",
+  "license": "MIT",
+  "type": "module",
+  "workspaces": [
+    "server",
+    "web"
+  ],
+  "scripts": {
+    "dev": "npm run dev -w server",
+    "build": "npm run build -w web",
+    "start": "npm run start -w server",
+    "test": "npm run test -w server",
+    "dev:web": "npm run dev -w web"
+  }
+}
