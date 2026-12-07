@@ -1,23 +1,66 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import type { FsEntry } from "../api.ts";
-import { fetchDir, fileUrl } from "../api.ts";
+import { fetchDir, fileUrl, fsDelete, fsMkdir, fsMove, fsUpload } from "../api.ts";
+import { useLounge } from "../store.ts";
 import { Markdown } from "./Markdown.tsx";
-import { IconFile, IconFolder, IconHome, IconImage, IconX } from "./icons.tsx";
+import { ConfirmDialog, PromptDialog } from "./Dialog.tsx";
+import {
+  IconChevronLeft,
+  IconDownload,
+  IconEdit,
+  IconFile,
+  IconFolder,
+  IconHome,
+  IconImage,
+  IconMore,
+  IconPlus,
+  IconRefresh,
+  IconTrash,
+  IconUpload,
+  IconX,
+} from "./icons.tsx";
+
+const baseName = (p: string) => p.split("/").filter(Boolean).pop() ?? p;
+const parentDir = (p: string) => {
+  const parts = p.split("/").filter(Boolean);
+  return parts.length > 1 ? "/" + parts.slice(0, -1).join("/") : "/";
+};
+
+type Dialog =
+  | { kind: "mkdir" }
+  | { kind: "rename"; entry: FsEntry }
+  | { kind: "move"; entry: FsEntry }
+  | { kind: "delete"; entry: FsEntry };
 
 /**
- * Right sidebar: the workspace as a bookshelf, not a cockpit.
- * Browse, preview, drag paths into the composer — no diffs, no git, ever.
+ * Right sidebar: a mini file manager for the workspace. Browse, preview,
+ * upload, drag files into folders, rename/move/delete — still a bookshelf,
+ * never a cockpit (no diffs, no git, no terminals).
  */
 export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path: string) => void }) {
   const [dir, setDir] = useState<string | null>(null);
   const [items, setItems] = useState<FsEntry[]>([]);
   const [preview, setPreview] = useState<{ name: string; path: string; kind: "md" | "image" | "text" } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [dragOver, setDragOver] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ entry: FsEntry; x: number; y: number } | null>(null);
+  const [dialog, setDialog] = useState<Dialog | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const toast = useLounge((s) => s.toast);
 
   useEffect(() => {
     setDir(root);
     setPreview(null);
   }, [root]);
+
+  const load = (target: string) => {
+    setError(null);
+    fetchDir(target)
+      .then((d) => setItems(d.items))
+      .catch((e) => setError(String(e.message ?? e)));
+  };
 
   useEffect(() => {
     if (!dir) return;
@@ -35,52 +78,143 @@ export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path:
     };
   }, [dir]);
 
+  const refresh = () => dir && load(dir);
+
   const openFile = (entry: FsEntry) => {
     const ext = entry.name.split(".").pop()?.toLowerCase() ?? "";
     if (["md", "markdown"].includes(ext)) setPreview({ ...entry, kind: "md" });
     else if (["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"].includes(ext)) setPreview({ ...entry, kind: "image" });
-    else if (
-      ["txt", "json", "csv", "log", "yaml", "yml", "toml", "ts", "tsx", "js", "py", "sh", "html", "css"].includes(ext)
-    )
+    else if (["txt", "json", "csv", "log", "yaml", "yml", "toml", "ts", "tsx", "js", "py", "sh", "html", "css"].includes(ext))
       setPreview({ ...entry, kind: "text" });
     else setPreview(null);
   };
 
+  const uploadFiles = async (files: File[], targetDir: string) => {
+    if (!files.length) return;
+    setBusy(true);
+    try {
+      for (const file of files) {
+        const data: string = await new Promise((resolve, reject) => {
+          const r = new FileReader();
+          r.onload = () => resolve(String(r.result).split(",")[1] ?? "");
+          r.onerror = reject;
+          r.readAsDataURL(file);
+        });
+        await fsUpload(targetDir, file.name, data);
+      }
+      toast(`Uploaded ${files.length} file${files.length > 1 ? "s" : ""}`);
+      refresh();
+    } catch (e: any) {
+      toast(e.message ?? "upload failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const moveInto = async (source: string, targetDir: string) => {
+    const dest = `${targetDir.replace(/\/$/, "")}/${baseName(source)}`;
+    if (dest === source) return;
+    if (dest.startsWith(source + "/")) {
+      toast("Cannot move a folder into itself");
+      return;
+    }
+    try {
+      await fsMove(source, dest);
+      toast(`Moved ${baseName(source)}`);
+      refresh();
+    } catch (e: any) {
+      toast(e.message ?? "move failed");
+    }
+  };
+
+  const onDrop = async (e: React.DragEvent, targetDir: string) => {
+    e.preventDefault();
+    setDragOver(null);
+    const files = Array.from(e.dataTransfer.files);
+    if (files.length) {
+      await uploadFiles(files, targetDir);
+      return;
+    }
+    const path = e.dataTransfer.getData("text/plain");
+    if (path) await moveInto(path, targetDir);
+  };
+
+  const doDelete = async (entry: FsEntry) => {
+    try {
+      await fsDelete(entry.path, entry.dir);
+      toast(`Deleted ${entry.name}`);
+      if (preview?.path === entry.path) setPreview(null);
+      refresh();
+    } catch (e: any) {
+      toast(e.message ?? "delete failed");
+    }
+  };
+
   return (
     <div className="flex h-full flex-col bg-elevated">
-      <div className="flex h-14 shrink-0 items-center gap-1.5 border-b border-edge px-3">
+      {/* toolbar */}
+      <div className="flex h-14 shrink-0 items-center gap-1 border-b border-edge px-2">
+        <button onClick={() => dir && setDir(parentDir(dir))} className="icon-btn h-8 w-8" title="up one folder">
+          <IconChevronLeft size={15} />
+        </button>
         <button onClick={() => setDir(root)} className="icon-btn h-8 w-8" title="workspace root">
           <IconHome size={15} />
         </button>
-        <span className="min-w-0 flex-1 truncate text-[12px] text-muted" title={dir ?? ""}>
+        <span className="min-w-0 flex-1 truncate px-1 text-[12px] text-muted" title={dir ?? ""}>
           {(dir ?? "workspace").replace("/home/gerge", "~")}
         </span>
-        {preview && (
-          <button onClick={() => setPreview(null)} className="icon-btn h-8 w-8" title="close preview">
-            <IconX size={14} />
-          </button>
-        )}
+        <button onClick={() => setDialog({ kind: "mkdir" })} className="icon-btn h-8 w-8" title="new folder">
+          <IconPlus size={15} />
+        </button>
+        <button onClick={() => fileRef.current?.click()} className="icon-btn h-8 w-8" title="upload files">
+          <IconUpload size={15} />
+        </button>
+        <button onClick={refresh} className="icon-btn h-8 w-8" title="refresh">
+          <IconRefresh size={14} />
+        </button>
+        <input
+          ref={fileRef}
+          type="file"
+          multiple
+          hidden
+          onChange={(e) => {
+            void uploadFiles(Array.from(e.target.files ?? []), dir ?? root);
+            e.target.value = "";
+          }}
+        />
       </div>
 
       {preview && (
-        <div className="flex h-10 shrink-0 items-center gap-2 border-b border-edge bg-surface px-3">
+        <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-edge bg-surface px-2">
           <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-accent" title={preview.path}>
             {preview.name}
           </span>
-          <button
-            onClick={() => {
-              onInsert(preview.path);
-              setPreview(null);
-            }}
-            className="chip h-[24px] shrink-0 text-[11px]"
-          >
-            insert path
+          <button onClick={() => onInsert(preview.path)} className="chip h-[24px] shrink-0 text-[11px]">
+            insert
+          </button>
+          <a href={fileUrl(preview.path, true)} className="icon-btn h-7 w-7" title="download">
+            <IconDownload size={13} />
+          </a>
+          <button onClick={() => setPreview(null)} className="icon-btn h-7 w-7" title="close preview">
+            <IconX size={13} />
           </button>
         </div>
       )}
 
       {error && <div className="px-3 py-2 text-[12px] text-rose">{error}</div>}
-      <div className="min-h-0 flex-1 overflow-y-auto py-1.5">
+      {busy && <div className="px-3 py-1.5 text-[11px] text-accent">working…</div>}
+
+      <div
+        className={`min-h-0 flex-1 overflow-y-auto py-1.5 transition-colors ${dragOver === "__panel__" ? "bg-accent-soft" : ""}`}
+        onDragOver={(e) => {
+          e.preventDefault();
+          setDragOver("__panel__");
+        }}
+        onDragLeave={(e) => {
+          if (e.currentTarget === e.target) setDragOver(null);
+        }}
+        onDrop={(e) => void onDrop(e, dir ?? root)}
+      >
         {preview?.kind === "image" && (
           <div className="p-3">
             <img src={fileUrl(preview.path)} alt={preview.name} className="w-full rounded-xl border border-edge" />
@@ -90,26 +224,223 @@ export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path:
         {preview?.kind === "text" && <TextPreview path={preview.path} />}
         {!preview &&
           items.map((entry) => (
-            <button
+            <div
               key={entry.path}
-              draggable={!entry.dir}
-              onDragStart={(e) => e.dataTransfer.setData("text/plain", entry.path)}
+              draggable
+              onDragStart={(e) => {
+                e.dataTransfer.setData("text/plain", entry.path);
+                e.dataTransfer.effectAllowed = "move";
+              }}
+              onDragOver={entry.dir ? (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setDragOver(entry.path);
+              } : undefined}
+              onDragLeave={entry.dir ? () => setDragOver(null) : undefined}
+              onDrop={entry.dir ? (e) => { e.stopPropagation(); void onDrop(e, entry.path); } : undefined}
               onClick={() => (entry.dir ? setDir(entry.path) : openFile(entry))}
               onDoubleClick={() => !entry.dir && onInsert(entry.path)}
-              className="flex h-8 w-full items-center gap-2.5 px-3 text-left text-[12.5px] text-muted transition-colors hover:bg-surface2 hover:text-ink"
-              title={entry.dir ? entry.path : `${entry.path} — drag to attach`}
+              className={`group flex h-8 w-full cursor-pointer items-center gap-2.5 px-3 text-left text-[12.5px] transition-colors ${
+                dragOver === entry.path
+                  ? "bg-accent-soft text-accent"
+                  : "text-muted hover:bg-surface2 hover:text-ink"
+              }`}
+              title={entry.dir ? entry.path : `${entry.path} — drag to a folder or the composer`}
             >
               <span className="flex h-4 w-4 shrink-0 items-center justify-center text-faint">
                 {entry.dir ? <IconFolder size={14} /> : fileIcon(entry.name)}
               </span>
-              <span className="truncate">{entry.name}</span>
-            </button>
+              <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
+                  setMenu({ entry, x: r.right - 190, y: r.bottom + 4 });
+                }}
+                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-faint opacity-0 transition-opacity hover:bg-surface3 hover:text-ink group-hover:opacity-100"
+                title="file actions"
+              >
+                <IconMore size={13} />
+              </button>
+            </div>
           ))}
         {!preview && items.length === 0 && !error && (
-          <div className="px-3 py-6 text-center text-[12px] text-faint">empty folder</div>
+          <div className="px-3 py-6 text-center text-[12px] text-faint">
+            empty folder — drop files here to upload
+          </div>
         )}
       </div>
+
+      {menu && (
+        <FileRowMenu
+          entry={menu.entry}
+          x={menu.x}
+          y={menu.y}
+          onClose={() => setMenu(null)}
+          onInsert={() => {
+            onInsert(menu.entry.path);
+            setMenu(null);
+          }}
+          onRename={() => {
+            setDialog({ kind: "rename", entry: menu.entry });
+            setMenu(null);
+          }}
+          onMove={() => {
+            setDialog({ kind: "move", entry: menu.entry });
+            setMenu(null);
+          }}
+          onDelete={() => {
+            setDialog({ kind: "delete", entry: menu.entry });
+            setMenu(null);
+          }}
+        />
+      )}
+
+      {dialog?.kind === "mkdir" && (
+        <PromptDialog
+          title="New folder"
+          label="Folder name"
+          placeholder="documents"
+          confirmLabel="Create"
+          onClose={() => setDialog(null)}
+          onSubmit={async (name) => {
+            try {
+              await fsMkdir(`${(dir ?? root).replace(/\/$/, "")}/${name}`);
+              setDialog(null);
+              refresh();
+            } catch (e: any) {
+              toast(e.message);
+            }
+          }}
+        />
+      )}
+      {dialog?.kind === "rename" && (
+        <PromptDialog
+          title="Rename"
+          label="New name"
+          initial={dialog.entry.name}
+          confirmLabel="Rename"
+          onClose={() => setDialog(null)}
+          onSubmit={async (name) => {
+            try {
+              await fsMove(dialog.entry.path, `${parentDir(dialog.entry.path)}/${name}`);
+              setDialog(null);
+              refresh();
+            } catch (e: any) {
+              toast(e.message);
+            }
+          }}
+        />
+      )}
+      {dialog?.kind === "move" && (
+        <PromptDialog
+          title="Move to…"
+          label="Destination folder"
+          initial={parentDir(dialog.entry.path)}
+          confirmLabel="Move"
+          onClose={() => setDialog(null)}
+          onSubmit={async (dest) => {
+            try {
+              await fsMove(dialog.entry.path, `${dest.replace(/\/$/, "")}/${dialog.entry.name}`);
+              setDialog(null);
+              refresh();
+            } catch (e: any) {
+              toast(e.message);
+            }
+          }}
+        />
+      )}
+      {dialog?.kind === "delete" && (
+        <ConfirmDialog
+          title={dialog.entry.dir ? "Delete this folder?" : "Delete this file?"}
+          body={
+            dialog.entry.dir
+              ? `${dialog.entry.name} and everything inside it will be permanently removed.`
+              : `${dialog.entry.name} will be permanently removed.`
+          }
+          onClose={() => setDialog(null)}
+          onConfirm={() => {
+            void doDelete(dialog.entry);
+            setDialog(null);
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+function FileRowMenu({
+  entry,
+  x,
+  y,
+  onClose,
+  onInsert,
+  onRename,
+  onMove,
+  onDelete,
+}: {
+  entry: FsEntry;
+  x: number;
+  y: number;
+  onClose: () => void;
+  onInsert: () => void;
+  onRename: () => void;
+  onMove: () => void;
+  onDelete: () => void;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [pos, setPos] = useState({ x, y });
+  useEffect(() => {
+    const onDoc = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) onClose();
+    };
+    document.addEventListener("mousedown", onDoc);
+    return () => document.removeEventListener("mousedown", onDoc);
+  }, [onClose]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const r = el.getBoundingClientRect();
+    setPos({ x: Math.min(x, window.innerWidth - r.width - 8), y: Math.min(y, window.innerHeight - r.height - 8) });
+  }, [x, y]);
+
+  return createPortal(
+    <div
+      ref={ref}
+      style={{ left: pos.x, top: pos.y }}
+      className="pop-in fixed z-[110] w-48 rounded-2xl border border-edge bg-elevated p-1.5 shadow-lift"
+    >
+      <MenuItem onClick={onInsert}>Insert path</MenuItem>
+      {!entry.dir && (
+        <MenuItem onClick={() => {
+          const a = document.createElement("a");
+          a.href = fileUrl(entry.path, true);
+          a.download = "";
+          a.click();
+          onClose();
+        }}>
+          Download
+        </MenuItem>
+      )}
+      <MenuItem onClick={onRename}>Rename</MenuItem>
+      <MenuItem onClick={onMove}>Move to…</MenuItem>
+      <div className="my-1 border-t border-edge" />
+      <MenuItem danger onClick={onDelete}>Delete</MenuItem>
+    </div>,
+    document.body,
+  );
+}
+
+function MenuItem({ children, onClick, danger }: { children: React.ReactNode; onClick: () => void; danger?: boolean }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] transition-colors ${
+        danger ? "text-rose hover:bg-rose/10" : "text-muted hover:bg-surface2 hover:text-ink"
+      }`}
+    >
+      {children}
+    </button>
   );
 }
 

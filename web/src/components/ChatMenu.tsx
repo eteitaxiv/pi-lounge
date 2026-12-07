@@ -89,7 +89,7 @@ export function ChatMenu({ variant }: { variant: "live" | "history" }) {
         <IconMore size={17} />
       </button>
       {open && (
-        <div className="pop-in absolute right-0 top-10 z-50 w-60 rounded-2xl border border-edge bg-elevated p-1.5 shadow-lift">
+        <div className="pop-in absolute right-0 top-10 z-[100] w-60 rounded-2xl border border-edge bg-elevated p-1.5 shadow-lift">
           {renaming ? (
             <div className="p-1">
               <input

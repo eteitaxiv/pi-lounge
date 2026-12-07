@@ -9,6 +9,7 @@ import type {
   TreeNode,
   UiMessage,
 } from "../../server/src/shared/protocol.ts";
+import { saveDefaultWorkspace, setPinned } from "./api.ts";
 
 export interface HistoricalView {
   summary: SessionSummary;
@@ -75,6 +76,8 @@ interface LoungeState {
   setNewChatOpen: (v: boolean) => void;
   toast: (text: string) => void;
   setDefaultWorkspace: (ws: string) => void;
+  saveWorkspace: (ws: string) => Promise<void>;
+  pinSession: (file: string, pinned: boolean) => Promise<void>;
   setTheme: (t: Theme) => void;
   toggleTheme: () => void;
 }
@@ -148,6 +151,16 @@ export const useLounge = create<LoungeState>((set, get) => ({
   openHistory: (h) => set({ history: h, activeChatId: null, appView: "chats" }),
 
   setDefaultWorkspace: (ws) => set({ defaultWorkspace: ws }),
+
+  saveWorkspace: async (ws) => {
+    const saved = await saveDefaultWorkspace(ws);
+    set({ defaultWorkspace: saved });
+  },
+
+  pinSession: async (file, pinned) => {
+    await setPinned(file, pinned);
+    await get().refreshSessions();
+  },
 
   setAppView: (v) => set({ appView: v }),
 

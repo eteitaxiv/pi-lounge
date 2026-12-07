@@ -156,3 +156,9 @@ export const IconLink = (p: IconProps) => (
 export const IconMenu = (p: IconProps) => (
   <Icon {...p}><path d="M4 6h16M4 12h16M4 18h16" /></Icon>
 );
+export const IconPin = (p: IconProps) => (
+  <Icon {...p}><path d="M12 17v5" /><path d="M5 9h14l-1.5 5.5a2 2 0 0 1-1.9 1.5H8.4a2 2 0 0 1-1.9-1.5Z" /><path d="M9 9V3h6v6" /></Icon>
+);
+export const IconUpload = (p: IconProps) => (
+  <Icon {...p}><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M17 8l-5-5-5 5M12 3v12" /></Icon>
+);

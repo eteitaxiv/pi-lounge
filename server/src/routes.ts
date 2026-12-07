@@ -3,6 +3,9 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import { join, resolve, extname, isAbsolute } from "node:path";
 import { homedir } from "node:os";
 import type { SessionScanner } from "./sessions/scan.ts";
+import type { ChatManager } from "./chats/manager.ts";
+import { getSettings, isPinned, updateSettings } from "./settings.ts";
+import { deletePath, makeDir, movePath, uploadFile } from "./fs/ops.ts";
 import {
   defaultRoot as knowledgeRoot,
   tree as knowledgeTree,
@@ -42,10 +45,51 @@ function expand(p: string): string {
   return p;
 }
 
-export function registerRoutes(app: FastifyInstance, scanner: SessionScanner) {
+export function registerRoutes(app: FastifyInstance, scanner: SessionScanner, manager: ChatManager) {
   // --- Sessions (pi's store is the only truth) ---
   app.get("/api/sessions", async () => {
-    return { sessions: await scanner.list() };
+    const sessions = await scanner.list();
+    return { sessions: sessions.map((s) => ({ ...s, pinned: isPinned(s.file) })) };
+  });
+
+  // --- Lounge UI settings (default workspace + pins) ---
+  app.get("/api/settings", async () => ({
+    defaultWorkspace: manager.workspace,
+    pins: getSettings().pins ?? [],
+  }));
+
+  app.post("/api/settings", async (req, reply) => {
+    const ws = (req.body as any)?.defaultWorkspace;
+    if (typeof ws !== "string" || !ws.trim()) return reply.code(400).send({ error: "defaultWorkspace required" });
+    const full = expand(ws.trim());
+    const st = await stat(full).catch(() => null);
+    if (!st?.isDirectory()) return reply.code(400).send({ error: "that folder does not exist" });
+    manager.setDefaultWorkspace(full);
+    await updateSettings({ defaultWorkspace: full });
+    return { defaultWorkspace: full };
+  });
+
+  app.post("/api/pins", async (req, reply) => {
+    const body = req.body as any;
+    if (typeof body?.file !== "string") return reply.code(400).send({ error: "file required" });
+    const full = expand(body.file);
+    if (!full.startsWith(scanner.rootDir)) return reply.code(403).send({ error: "outside session store" });
+    const current = getSettings().pins ?? [];
+    const pins = body.pinned ? [...new Set([...current, full])] : current.filter((f) => f !== full);
+    await updateSettings({ pins });
+    return { pins };
+  });
+
+  app.post("/api/session/rename", async (req, reply) => {
+    const body = req.body as any;
+    if (typeof body?.file !== "string" || typeof body?.name !== "string" || !body.name.trim()) {
+      return reply.code(400).send({ error: "file and name required" });
+    }
+    const full = expand(body.file);
+    if (!full.startsWith(scanner.rootDir)) return reply.code(403).send({ error: "outside session store" });
+    const ok = await scanner.rename(full, body.name.trim());
+    if (!ok) return reply.code(404).send({ error: "session not found" });
+    return { ok: true };
   });
 
   app.get("/api/session", async (req, reply) => {
@@ -109,6 +153,55 @@ export function registerRoutes(app: FastifyInstance, scanner: SessionScanner) {
       }))
       .sort((a, b) => (a.dir === b.dir ? a.name.localeCompare(b.name) : a.dir ? -1 : 1));
     return { path: dir, items };
+  });
+
+  // --- Mini file manager (mutations confined to home, dot-state refused) ---
+  const fsErr = (reply: any, err: unknown) =>
+    reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+
+  app.post("/api/fs/mkdir", async (req, reply) => {
+    const p = (req.body as any)?.path;
+    if (typeof p !== "string" || !p) return reply.code(400).send({ error: "path required" });
+    try {
+      return { path: await makeDir(p) };
+    } catch (err) {
+      return fsErr(reply, err);
+    }
+  });
+
+  app.post("/api/fs/move", async (req, reply) => {
+    const body = req.body as any;
+    if (typeof body?.from !== "string" || typeof body?.to !== "string") {
+      return reply.code(400).send({ error: "from and to required" });
+    }
+    try {
+      return await movePath(body.from, body.to);
+    } catch (err) {
+      return fsErr(reply, err);
+    }
+  });
+
+  app.delete("/api/fs", async (req, reply) => {
+    const p = (req.query as any)?.path;
+    const confirm = (req.query as any)?.confirm === "1" || (req.query as any)?.confirm === "true";
+    if (typeof p !== "string" || !p) return reply.code(400).send({ error: "path required" });
+    try {
+      return await deletePath(p, confirm);
+    } catch (err) {
+      return fsErr(reply, err);
+    }
+  });
+
+  app.post("/api/fs/upload", async (req, reply) => {
+    const body = req.body as any;
+    if (typeof body?.dir !== "string" || typeof body?.name !== "string" || typeof body?.data !== "string") {
+      return reply.code(400).send({ error: "dir, name and data required" });
+    }
+    try {
+      return await uploadFile(body.dir, body.name, body.data);
+    } catch (err) {
+      return fsErr(reply, err);
+    }
   });
 
   // --- Knowledge Studio (plain markdown files are the truth) ---

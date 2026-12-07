@@ -18,7 +18,13 @@ using pi as a **personal assistant and companion harness**, not a coding IDE.
   journal logs, jump to the run's session.
 - **Full-text search** across every conversation (⌘K), session tree with
   fork-from-here, context/cost meter, auto-titles, markdown + standalone
-  HTML export, workspace file shelf with drag-to-attach.
+  HTML export. Chats are pinnable; New Chat is instant into your default
+  workspace (small folder button for elsewhere); navigation sits at the
+  bottom of the sidebar.
+- **Mini file manager** in the right shelf: upload (button or drop), new
+  folder, drag files into folders, rename, move, delete, download,
+  drag-to-attach. Mutations stay inside your home folder and refuse
+  credential/state directories.
 - **PWA from day one.** Installable, safe-area aware, mobile-first; a phone
   never opens into a full-screen sidebar overlay.
 - **No auth, by design.** Private-network product (loopback or tailnet).
@@ -30,7 +36,7 @@ using pi as a **personal assistant and companion harness**, not a coding IDE.
 npm install
 npm run build        # builds the web frontend
 npm start            # serves app + API
-npm test             # 24 unit tests
+npm test             # 28 unit tests
 ```
 
 Environment: `LOUNGE_HOST` (default `127.0.0.1`), `LOUNGE_PORT`

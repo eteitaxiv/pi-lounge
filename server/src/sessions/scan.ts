@@ -1,4 +1,5 @@
-import { readdir, readFile, rm, stat } from "node:fs/promises";
+import { readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import { join } from "node:path";
 import { homedir } from "node:os";
 import type { SearchHit, SessionSummary } from "../shared/protocol.ts";
@@ -23,6 +24,46 @@ export class SessionScanner {
 
   constructor(root?: string) {
     this.root = root ?? join(homedir(), ".pi/agent/sessions");
+  }
+
+  get rootDir(): string {
+    return this.root;
+  }
+
+  invalidate(file: string): void {
+    this.cache.delete(file);
+    this.textCache.delete(file);
+  }
+
+  /** Append a session_info entry — pi's own rename mechanism. */
+  async rename(file: string, name: string): Promise<boolean> {
+    const st = await stat(file).catch(() => null);
+    if (!st?.isFile()) return false;
+    const text = await readFile(file, "utf-8");
+    let lastId: string | null = null;
+    const lines = text.split("\n").filter((l) => l.trim());
+    for (let i = lines.length - 1; i >= 0; i--) {
+      try {
+        const e = JSON.parse(lines[i]);
+        if (e.id) {
+          lastId = e.id;
+          break;
+        }
+      } catch {
+        /* skip */
+      }
+    }
+    const entry = {
+      type: "session_info",
+      id: randomUUID().slice(0, 8),
+      parentId: lastId,
+      timestamp: new Date().toISOString(),
+      name,
+    };
+    const sep = text.endsWith("\n") || text.length === 0 ? "" : "\n";
+    await writeFile(file, text + sep + JSON.stringify(entry) + "\n");
+    this.invalidate(file);
+    return true;
   }
 
   /** All sessions across all workspaces, newest first. */

@@ -25,6 +25,13 @@ function useIsMobile() {
   return mobile;
 }
 
+/** New Chat is instant: straight into the default workspace. */
+function startDefaultChat() {
+  const s = useLounge.getState();
+  wsSend({ t: "new", ...(s.defaultWorkspace ? { cwd: s.defaultWorkspace } : {}) });
+  s.setAppView("chats");
+}
+
 function greeting(): string {
   const h = new Date().getHours();
   if (h < 5) return "Up late";
@@ -54,7 +61,7 @@ function EmptyState() {
             icon={<IconPlus size={18} />}
             title="New chat"
             sub="Start a conversation"
-            onClick={() => useLounge.getState().setNewChatOpen(true)}
+            onClick={startDefaultChat}
           />
           <ActionCard
             icon={<IconBook size={18} />}
@@ -69,6 +76,13 @@ function EmptyState() {
             onClick={() => useLounge.getState().setAppView("schedules")}
           />
         </div>
+
+        <button
+          onClick={() => useLounge.getState().setNewChatOpen(true)}
+          className="mt-4 text-[12px] text-faint underline decoration-edge underline-offset-4 transition-colors hover:text-muted"
+        >
+          or start in a different folder
+        </button>
 
         {recent.length > 0 && (
           <div className="mt-9 text-left">

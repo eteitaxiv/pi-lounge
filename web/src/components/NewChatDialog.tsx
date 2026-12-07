@@ -1,12 +1,16 @@
 import { useMemo, useState } from "react";
 import { useLounge } from "../store.ts";
 import { wsSend } from "../ws.ts";
-import { IconFolder, IconPlus, IconX } from "./icons.tsx";
+import { IconCheck, IconFolder, IconX } from "./icons.tsx";
 
-/** New chat — workspace is a quiet choice, not permanent chrome. */
+/**
+ * The small button next to New Chat: start a chat somewhere other than the
+ * default workspace. The default itself is settable right here.
+ */
 export function NewChatDialog({ onClose }: { onClose: () => void }) {
-  const { defaultWorkspace, sessions } = useLounge();
+  const { defaultWorkspace, sessions, saveWorkspace, toast } = useLounge();
   const [cwd, setCwd] = useState(defaultWorkspace ?? "~/Workspace");
+  const [savedDefault, setSavedDefault] = useState(false);
 
   const recent = useMemo(() => {
     const seen = new Set<string>();
@@ -15,7 +19,7 @@ export function NewChatDialog({ onClose }: { onClose: () => void }) {
       if (!s.cwd || seen.has(s.cwd)) continue;
       seen.add(s.cwd);
       out.push(s.cwd);
-      if (out.length >= 5) break;
+      if (out.length >= 6) break;
     }
     return out;
   }, [sessions]);
@@ -27,6 +31,18 @@ export function NewChatDialog({ onClose }: { onClose: () => void }) {
     onClose();
   };
 
+  const makeDefault = async () => {
+    if (!cwd.trim()) return;
+    try {
+      await saveWorkspace(cwd.trim());
+      setSavedDefault(true);
+      toast("Default workspace updated");
+      setTimeout(() => setSavedDefault(false), 1800);
+    } catch (e: any) {
+      toast(e.message ?? "could not save default");
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center p-4" onMouseDown={onClose}>
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm fade-in" />
@@ -35,19 +51,19 @@ export function NewChatDialog({ onClose }: { onClose: () => void }) {
         onMouseDown={(e) => e.stopPropagation()}
       >
         <div className="mb-4 flex items-center gap-2">
-          <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent text-accent-ink">
-            <IconPlus size={16} strokeWidth={2.2} />
+          <span className="flex h-8 w-8 items-center justify-center rounded-xl border border-edge bg-surface2 text-accent">
+            <IconFolder size={16} />
           </span>
           <div>
-            <div className="text-[14.5px] font-semibold text-ink">New conversation</div>
-            <div className="text-[11.5px] text-faint">Choose where the agent works</div>
+            <div className="text-[14.5px] font-semibold text-ink">New chat in a folder</div>
+            <div className="text-[11.5px] text-faint">Somewhere other than your default workspace</div>
           </div>
           <button onClick={onClose} className="icon-btn ml-auto h-8 w-8">
             <IconX size={15} />
           </button>
         </div>
 
-        <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">Workspace</label>
+        <label className="mb-1.5 block text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">Folder</label>
         <div className="flex items-center gap-2 rounded-xl border border-edge bg-surface px-3 focus-within:border-accent/50">
           <IconFolder size={15} className="shrink-0 text-faint" />
           <input
@@ -65,7 +81,7 @@ export function NewChatDialog({ onClose }: { onClose: () => void }) {
 
         {recent.length > 0 && (
           <div className="mt-3">
-            <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-faint">Recent</div>
+            <div className="mb-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-faint">Recent folders</div>
             <div className="flex flex-wrap gap-1.5">
               {recent.map((r) => (
                 <button
@@ -82,16 +98,26 @@ export function NewChatDialog({ onClose }: { onClose: () => void }) {
           </div>
         )}
 
-        <div className="mt-5 flex justify-end gap-2">
-          <button onClick={onClose} className="rounded-xl px-4 py-2 text-[13px] text-muted hover:text-ink">
-            Cancel
-          </button>
+        <div className="mt-5 flex items-center gap-2">
           <button
-            onClick={start}
-            className="rounded-xl bg-accent px-4 py-2 text-[13px] font-semibold text-accent-ink shadow-soft transition-all hover:brightness-105"
+            onClick={() => void makeDefault()}
+            className="flex items-center gap-1.5 rounded-xl border border-edge bg-surface px-3 py-2 text-[12px] text-muted transition-colors hover:text-ink"
+            title="Use this folder for the main New Chat button"
           >
-            Start chat
+            {savedDefault ? <IconCheck size={13} className="text-sage" /> : null}
+            {savedDefault ? "Saved" : "Set as default"}
           </button>
+          <div className="ml-auto flex gap-2">
+            <button onClick={onClose} className="rounded-xl px-4 py-2 text-[13px] text-muted hover:text-ink">
+              Cancel
+            </button>
+            <button
+              onClick={start}
+              className="rounded-xl bg-accent px-4 py-2 text-[13px] font-semibold text-accent-ink shadow-soft transition-all hover:brightness-105"
+            >
+              Start chat
+            </button>
+          </div>
         </div>
       </div>
     </div>

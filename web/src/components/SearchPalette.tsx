@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { SearchHit } from "../../../server/src/shared/protocol.ts";
 import { fetchSession, searchChats } from "../api.ts";
 import { useLounge } from "../store.ts";
-import { IconBook, IconChat, IconClock, IconPlus, IconSearch } from "./icons.tsx";
+import { wsSend } from "../ws.ts";
+import { IconBook, IconChat, IconClock, IconFolder, IconPlus, IconSearch } from "./icons.tsx";
 
 /** ⌘K — full-text search across every chat, plus quick navigation. */
 export function SearchPalette({ onClose }: { onClose: () => void }) {
@@ -12,6 +13,13 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
   const [sel, setSel] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const { setAppView, setNewChatOpen } = useLounge();
+
+  const newChat = () => {
+    const s = useLounge.getState();
+    wsSend({ t: "new", ...(s.defaultWorkspace ? { cwd: s.defaultWorkspace } : {}) });
+    s.setAppView("chats");
+    onClose();
+  };
 
   useEffect(() => {
     inputRef.current?.focus();
@@ -47,6 +55,12 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
         id: "new",
         icon: <IconPlus size={15} />,
         label: "New chat",
+        run: newChat,
+      },
+      {
+        id: "new-folder",
+        icon: <IconFolder size={15} />,
+        label: "New chat in a folder…",
         run: () => {
           setNewChatOpen(true);
           onClose();

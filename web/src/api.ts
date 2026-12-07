@@ -125,4 +125,77 @@ export async function fetchScheduleSession(id: string): Promise<string | null> {
   return data.file;
 }
 
+// ---- Lounge settings + pins ----
+export async function fetchSettings(): Promise<{ defaultWorkspace: string; pins: string[] }> {
+  return json(await fetch("/api/settings"));
+}
+
+export async function saveDefaultWorkspace(defaultWorkspace: string): Promise<string> {
+  const data = await json<{ defaultWorkspace: string }>(
+    await fetch("/api/settings", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ defaultWorkspace }),
+    }),
+  );
+  return data.defaultWorkspace;
+}
+
+export async function setPinned(file: string, pinned: boolean): Promise<string[]> {
+  const data = await json<{ pins: string[] }>(
+    await fetch("/api/pins", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ file, pinned }),
+    }),
+  );
+  return data.pins;
+}
+
+export async function renameSession(file: string, name: string): Promise<void> {
+  await json(
+    await fetch("/api/session/rename", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ file, name }),
+    }),
+  );
+}
+
+// ---- Mini file manager ----
+export async function fsMkdir(path: string): Promise<string> {
+  const data = await json<{ path: string }>(
+    await fetch("/api/fs/mkdir", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path }),
+    }),
+  );
+  return data.path;
+}
+
+export async function fsMove(from: string, to: string): Promise<void> {
+  await json(
+    await fetch("/api/fs/move", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ from, to }),
+    }),
+  );
+}
+
+export async function fsDelete(path: string, confirm = false): Promise<void> {
+  await json(await fetch(`/api/fs?path=${encodeURIComponent(path)}&confirm=${confirm ? 1 : 0}`, { method: "DELETE" }));
+}
+
+export async function fsUpload(dir: string, name: string, base64: string): Promise<{ path: string; bytes: number }> {
+  return json(
+    await fetch("/api/fs/upload", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ dir, name, data: base64 }),
+    }),
+  );
+}
+
 export type { TreeNode };

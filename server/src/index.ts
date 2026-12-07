@@ -8,6 +8,7 @@ import { ChatManager, defaultWorkspace } from "./chats/manager.ts";
 import { SessionScanner } from "./sessions/scan.ts";
 import { registerRoutes } from "./routes.ts";
 import { registerWs } from "./ws.ts";
+import { loadSettings } from "./settings.ts";
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
@@ -18,11 +19,12 @@ const PI_BIN = process.env.PI_BIN ?? "pi";
 async function main() {
   const app = Fastify({ logger: true, bodyLimit: 64 * 1024 * 1024 });
   const scanner = new SessionScanner();
-  const manager = new ChatManager(PI_BIN, defaultWorkspace());
+  const settings = await loadSettings();
+  const manager = new ChatManager(PI_BIN, settings.defaultWorkspace ?? defaultWorkspace());
 
   await app.register(fastifyWebsocket);
   registerWs(app, manager);
-  registerRoutes(app, scanner);
+  registerRoutes(app, scanner, manager);
 
   // Serve the built frontend if present (dev mode uses Vite's own server).
   const webDist = join(__dirname, "../../web/dist");
@@ -42,7 +44,7 @@ async function main() {
     }));
   }
 
-  app.get("/api/health", async () => ({ ok: true, pi: PI_BIN, workspace: defaultWorkspace() }));
+  app.get("/api/health", async () => ({ ok: true, pi: PI_BIN, workspace: manager.workspace }));
 
   await app.listen({ host: HOST, port: PORT });
   app.log.info(`Pi Lounge listening on http://${HOST}:${PORT}`);

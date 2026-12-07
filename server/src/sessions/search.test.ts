@@ -60,6 +60,24 @@ test("search finds user and assistant text with role and snippet", async () => {
   }
 });
 
+test("rename appends a session_info entry and updates the title", async () => {
+  const root = await makeStore();
+  try {
+    const scanner = new SessionScanner(root);
+    const before = await scanner.list();
+    const file = before[0].file;
+    assert.equal(before[0].title, "Tell me about my G-Shock watches");
+
+    const ok = await scanner.rename(file, "Renamed by test");
+    assert.equal(ok, true);
+
+    const after = await scanner.list();
+    assert.equal(after[0].title, "Renamed by test");
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test("search matches titles too", async () => {
   const root = await makeStore();
   try {

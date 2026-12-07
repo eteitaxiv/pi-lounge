@@ -89,6 +89,7 @@ export interface LiveChatSummary {
   title: string | null;
   running: boolean;
   messageCount: number;
+  sessionFile: string | null;
 }
 
 /** Incremental update pushed over the WebSocket. */
@@ -111,6 +112,7 @@ export interface SessionSummary {
   size: number;
   title: string | null;
   messageCount: number;
+  pinned: boolean;
 }
 
 export interface SearchHit {

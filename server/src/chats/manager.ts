@@ -90,7 +90,16 @@ export class ChatManager {
       title: c.view.meta.title,
       running: c.view.meta.running,
       messageCount: c.view.messageCount,
+      sessionFile: c.view.meta.sessionFile,
     }));
+  }
+
+  get workspace(): string {
+    return this.defaultWorkspace;
+  }
+
+  setDefaultWorkspace(ws: string): void {
+    this.defaultWorkspace = ws;
   }
 
   get(chatId: string): LiveChat | undefined {
