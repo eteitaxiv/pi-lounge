@@ -204,6 +204,14 @@ export interface PiCommand {
   };
 }
 
+export interface CustomUiScreen {
+  id: string;
+  lines?: string[];
+  width?: number;
+  error?: string;
+  closed?: boolean;
+}
+
 export interface SearchHit {
   file: string;
   cwd: string;
@@ -283,7 +291,8 @@ export type ClientMessage =
   | { t: "fork"; chatId: string; entryId: string }
   | { t: "branch"; chatId: string; matchText: string; message: string }
   | { t: "commands"; chatId: string }
-  | { t: "compact"; chatId: string; instructions?: string };
+  | { t: "compact"; chatId: string; instructions?: string }
+  | { t: "custom_ui_input"; chatId: string; id: string; data?: string; close?: boolean };
 
 // ---- WebSocket server → client ----
 export type ServerMessage =
@@ -301,4 +310,5 @@ export type ServerMessage =
   | { t: "fork_result"; chatId: string; text: string | null; cancelled: boolean }
   | { t: "commands"; chatId: string; commands: PiCommand[] }
   | { t: "command_handled"; chatId: string; command: string }
+  | { t: "custom_ui"; chatId: string; screen: CustomUiScreen }
   | { t: "error"; message: string };

@@ -25,16 +25,17 @@ function sourceIcon(source: string) {
 
 /**
  * The ? panel: every slash command pi discovered for this chat, plus the
- * app's own keyboard shortcuts. Picking a command drops it into the composer.
+ * app's own keyboard shortcuts. Picking a command runs it (or inserts it
+ * when it needs arguments).
  */
 export function CommandsDialog({
   chatId,
   onClose,
-  onInsert,
+  onRun,
 }: {
   chatId: string | null;
   onClose: () => void;
-  onInsert: (text: string) => void;
+  onRun: (name: string, source: string) => void;
 }) {
   const commands = useLounge((s) => (chatId ? s.commands[chatId] : undefined));
   const [q, setQ] = useState("");
@@ -122,7 +123,7 @@ export function CommandsDialog({
               {list.map((c) => (
                 <button
                   key={`${source}-${c.name}`}
-                  onClick={() => onInsert(`/${c.name} `)}
+                  onClick={() => onRun(c.name, c.source)}
                   className="block w-full rounded-xl px-3 py-2 text-left transition-colors hover:bg-surface2"
                   title={c.sourceInfo?.path ?? c.name}
                 >
@@ -150,9 +151,9 @@ export function CommandsDialog({
             <span className="flex items-center gap-1"><span className="kbd">esc</span> close</span>
           </div>
           <p>
-            Commands run in the active chat. Some extensions draw a terminal-only interface (for example{" "}
-            <span className="font-mono text-muted">/token-burden</span>) — those cannot render in Lounge, and you'll see a
-            notice if a command produces no visible output.
+            Commands run in the active chat. Terminal-only extension UIs (like{" "}
+            <span className="font-mono text-muted">/token-burden</span>) are captured and rendered here — your keys are
+            forwarded to the extension.
           </p>
         </div>
       </div>

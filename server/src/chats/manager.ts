@@ -1,11 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { homedir } from "node:os";
+import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { PiChild, type RpcRecord } from "../rpc/child.ts";
 import { ChatViewAssembler } from "./view.ts";
 import type {
   ChatUpdate,
   ChatView,
+  CustomUiScreen,
   ExtensionUiRequest,
   LiveChatSummary,
   PiCommand,
@@ -14,6 +17,8 @@ import type {
   UiImage,
 } from "../shared/protocol.ts";
 
+const BRIDGE_EXTENSION = fileURLToPath(new URL("../extensions/lounge-bridge.ts", import.meta.url));
+
 export interface ChatEvents {
   /** Broadcast an update to every attached client. */
   onUpdate: (chatId: string, update: ChatUpdate) => void;
@@ -21,6 +26,8 @@ export interface ChatEvents {
   onState: (view: ChatView) => void;
   /** Extension UI request forwarded to attached clients. */
   onExtensionUi: (chatId: string, request: ExtensionUiRequest) => void;
+  /** A terminal-only extension UI captured by the bridge. */
+  onCustomUi: (chatId: string, screen: CustomUiScreen) => void;
   /** Child exited / chat ended. */
   onEnded: (chatId: string, reason: string) => void;
   /** Live chat list changed (created/removed). */
@@ -40,6 +47,11 @@ interface LiveChat {
   ready: Promise<void>;
   /** Auto-title only once per chat, and never over a user-set name. */
   autoNamed: boolean;
+  /** Per-chat directory for the custom-UI bridge extension. */
+  bridgeDir: string;
+  bridgeTimer: NodeJS.Timeout | null;
+  /** Ids of custom UIs that closed — ignore late re-renders. */
+  closedCustomUi: Set<string>;
 }
 
 /**
@@ -76,6 +88,10 @@ export class ChatManager {
 
   private emitEnded(chatId: string, reason: string): void {
     for (const l of this.listeners) l.onEnded(chatId, reason);
+  }
+
+  private emitCustomUi(chatId: string, screen: CustomUiScreen): void {
+    for (const l of this.listeners) l.onCustomUi(chatId, screen);
   }
 
   private emitListChanged(): void {
@@ -133,30 +149,38 @@ export class ChatManager {
   async create(opts: { cwd?: string; resumeFile?: string; chatId?: string } = {}): Promise<ChatView> {
     const chatId = opts.chatId ?? randomUUID();
     const cwd = opts.cwd ?? this.defaultWorkspace;
-    const child = new PiChild(this.piBin, [], cwd, {
-      onRecord: (record) => this.handleRecord(chatId, record),
-      onExit: (code, signal) => {
-        const c = this.chats.get(chatId);
-        if (c) {
-          c.view.meta.running = false;
-          this.chats.delete(chatId);
-          this.emitEnded(chatId, `pi exited (code=${code} signal=${signal})`);
-          this.emitListChanged();
-        }
+    const bridgeDir = mkdtempSync(join(tmpdir(), "lounge-bridge-"));
+    const child = new PiChild(
+      this.piBin,
+      ["--extension", BRIDGE_EXTENSION],
+      cwd,
+      {
+        onRecord: (record) => this.handleRecord(chatId, record),
+        onExit: (code, signal) => {
+          const c = this.chats.get(chatId);
+          if (c) {
+            c.view.meta.running = false;
+            if (c.bridgeTimer) clearInterval(c.bridgeTimer);
+            this.chats.delete(chatId);
+            this.emitEnded(chatId, `pi exited (code=${code} signal=${signal})`);
+            this.emitListChanged();
+          }
+        },
+        onError: (err) => {
+          const c = this.chats.get(chatId);
+          if (c) {
+            c.view.meta.error = err.message;
+            this.emitUpdate(chatId, { patch: { error: err.message } });
+          }
+        },
+        onStderr: (line) => {
+          // Diagnostics only — never protocol. Keep last line as error hint on failure.
+          const c = this.chats.get(chatId);
+          if (c && /error|fatal/i.test(line)) c.view.meta.error = line.slice(0, 300);
+        },
       },
-      onError: (err) => {
-        const c = this.chats.get(chatId);
-        if (c) {
-          c.view.meta.error = err.message;
-          this.emitUpdate(chatId, { patch: { error: err.message } });
-        }
-      },
-      onStderr: (line) => {
-        // Diagnostics only — never protocol. Keep last line as error hint on failure.
-        const c = this.chats.get(chatId);
-        if (c && /error|fatal/i.test(line)) c.view.meta.error = line.slice(0, 300);
-      },
-    });
+      { LOUNGE_BRIDGE_DIR: bridgeDir },
+    );
 
     const chat: LiveChat = {
       chatId,
@@ -168,8 +192,12 @@ export class ChatManager {
       lastStreamUpdate: 0,
       ready: Promise.resolve(),
       autoNamed: false,
+      bridgeDir,
+      bridgeTimer: null,
+      closedCustomUi: new Set(),
     };
     this.chats.set(chatId, chat);
+    chat.bridgeTimer = setInterval(() => this.drainBridge(chatId), 150);
 
     // Initialize in the background: load state; resume historical session.
     chat.ready = (async () => {
@@ -403,6 +431,12 @@ export class ChatManager {
     const c = this.chats.get(chatId);
     if (!c) return;
     this.chats.delete(chatId);
+    if (c.bridgeTimer) clearInterval(c.bridgeTimer);
+    try {
+      rmSync(c.bridgeDir, { recursive: true, force: true });
+    } catch {
+      /* best effort */
+    }
     // Tell clients the chat is gone — otherwise the pane keeps a ghost
     // composer for a chat that no longer exists.
     this.emitEnded(chatId, "Chat closed");
@@ -412,6 +446,61 @@ export class ChatManager {
 
   async shutdownAll(): Promise<void> {
     await Promise.all([...this.chats.keys()].map((id) => this.close(id)));
+  }
+
+  /** Forward a browser key press (or close) to a captured custom UI. */
+  customUiInput(chatId: string, id: string, data?: string, close?: boolean): void {
+    const c = this.chats.get(chatId);
+    if (!c || !/^[a-zA-Z0-9-]+$/.test(id)) return;
+    try {
+      writeFileSync(
+        join(c.bridgeDir, `${id}.input.json`),
+        JSON.stringify(close ? { close: true } : { data: data ?? "" }),
+      );
+    } catch {
+      /* bridge dir gone — chat is closing */
+    }
+  }
+
+  /** Pick up screens/closed markers written by the bridge extension. */
+  private drainBridge(chatId: string): void {
+    const c = this.chats.get(chatId);
+    if (!c) return;
+    let files: string[];
+    try {
+      files = readdirSync(c.bridgeDir);
+    } catch {
+      return;
+    }
+    for (const f of files) {
+      const full = join(c.bridgeDir, f);
+      try {
+        if (f.endsWith(".screen.json")) {
+          const data = JSON.parse(readFileSync(full, "utf8"));
+          rmSync(full, { force: true });
+          const id = String(data.id);
+          if (c.closedCustomUi.has(id)) continue;
+          this.emitCustomUi(chatId, {
+            id,
+            lines: Array.isArray(data.lines) ? data.lines : undefined,
+            width: typeof data.width === "number" ? data.width : undefined,
+            error: data.error ? String(data.error) : undefined,
+          });
+        } else if (f.endsWith(".closed.json")) {
+          const data = JSON.parse(readFileSync(full, "utf8"));
+          rmSync(full, { force: true });
+          const id = String(data.id);
+          c.closedCustomUi.add(id);
+          this.emitCustomUi(chatId, { id, closed: true });
+        }
+      } catch {
+        try {
+          rmSync(full, { force: true });
+        } catch {
+          /* ignore */
+        }
+      }
+    }
   }
 
   /** Give a chat a durable, human title after its first exchange. */

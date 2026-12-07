@@ -10,6 +10,7 @@ import { MessageList } from "./components/MessageList.tsx";
 import { Composer } from "./components/Composer.tsx";
 import { ExtensionBubbles } from "./components/ExtensionBubbles.tsx";
 import { SearchPalette } from "./components/SearchPalette.tsx";
+import { CustomUiDialog } from "./components/CustomUiDialog.tsx";
 import { NewChatDialog } from "./components/NewChatDialog.tsx";
 import { KnowledgeView } from "./views/KnowledgeView.tsx";
 import { SchedulesView } from "./views/SchedulesView.tsx";
@@ -198,7 +199,7 @@ function ScrollArea({ children, scrollKey }: { children: React.ReactNode; scroll
 
 export default function App() {
   const isMobile = useIsMobile();
-  const { leftOpen, rightOpen, activeChatId, views, history, defaultWorkspace, liveChats, appView, searchOpen, newChatOpen } =
+  const { leftOpen, rightOpen, activeChatId, views, history, defaultWorkspace, liveChats, appView, searchOpen, newChatOpen, customUi } =
     useLounge();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const [rightWidth, setRightWidth] = useState<number>(() => {
@@ -354,6 +355,13 @@ export default function App() {
 
       {searchOpen && <SearchPalette onClose={() => useLounge.getState().setSearchOpen(false)} />}
       {newChatOpen && <NewChatDialog onClose={() => useLounge.getState().setNewChatOpen(false)} />}
+
+      {activeChatId && (customUi[activeChatId]?.length ?? 0) > 0 && (
+        <CustomUiDialog
+          chatId={activeChatId}
+          screen={customUi[activeChatId][customUi[activeChatId].length - 1]}
+        />
+      )}
 
       {/* toasts */}
       <div className="pointer-events-none fixed bottom-5 left-1/2 z-[80] flex -translate-x-1/2 flex-col items-center gap-2">

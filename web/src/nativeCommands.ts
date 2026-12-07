@@ -1,4 +1,6 @@
 import type { UiMessage } from "../../server/src/shared/protocol.ts";
+import { useLounge } from "./store.ts";
+import { startNewChat, wsSend } from "./ws.ts";
 
 /**
  * Lounge-native slash commands. pi's `get_commands` only reports extension
@@ -54,4 +56,60 @@ export function lastAssistantText(messages: UiMessage[]): string | null {
     if (text) return text;
   }
   return null;
+}
+
+/** Execute a Lounge-native command. Shared by the composer and the ? panel. */
+export async function runNativeCommand(chatId: string, name: string, args: string): Promise<void> {
+  const toast = useLounge.getState().toast;
+  switch (name) {
+    case "new":
+      startNewChat();
+      useLounge.getState().setAppView("chats");
+      return;
+    case "compact":
+      wsSend({ t: "compact", chatId, instructions: args || undefined });
+      toast(args ? "Compacting with custom instructions…" : "Compacting context…");
+      return;
+    case "name":
+      if (!args) {
+        toast("Usage: /name <new name>");
+        return;
+      }
+      wsSend({ t: "rename", chatId, name: args });
+      toast(`Renaming chat to “${args}”`);
+      return;
+    case "session": {
+      const stats = useLounge.getState().views[chatId]?.stats;
+      if (!stats) {
+        wsSend({ t: "stats", chatId });
+        toast("No stats yet — send a message first.");
+        return;
+      }
+      const pct = stats.contextUsage?.percent;
+      toast(
+        `${stats.totalMessages} messages · ${stats.tokens.total.toLocaleString()} tokens${
+          pct != null ? ` · context ${Math.round(pct)}%` : ""
+        } · $${stats.cost.toFixed(2)}`,
+      );
+      return;
+    }
+    case "copy": {
+      const text = lastAssistantText(useLounge.getState().views[chatId]?.messages ?? []);
+      if (!text) {
+        toast("No assistant answer to copy");
+        return;
+      }
+      try {
+        await navigator.clipboard.writeText(text);
+        toast("Copied last assistant answer");
+      } catch {
+        toast("Copy failed");
+      }
+      return;
+    }
+    case "export":
+      wsSend({ t: "export_html", chatId });
+      toast("Exporting standalone HTML…");
+      return;
+  }
 }

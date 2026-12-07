@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import type { PiCommand, UiImage } from "../../../server/src/shared/protocol.ts";
-import { wsSend, startNewChat } from "../ws.ts";
+import { wsSend } from "../ws.ts";
 import { useLounge } from "../store.ts";
-import { NATIVE_COMMANDS, lastAssistantText, parseNativeCommand } from "../nativeCommands.ts";
+import { NATIVE_COMMANDS, parseNativeCommand, runNativeCommand } from "../nativeCommands.ts";
 import { IconPaperclip, IconSend, IconStop, IconX } from "./icons.tsx";
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -115,67 +115,12 @@ export function Composer({
     listRef.current?.querySelector(`[data-idx="${cmdIndex}"]`)?.scrollIntoView({ block: "nearest" });
   }, [cmdIndex, menuOpen]);
 
-  const runNative = async (name: string, args: string) => {
-    const toast = useLounge.getState().toast;
-    switch (name) {
-      case "new":
-        startNewChat();
-        useLounge.getState().setAppView("chats");
-        return;
-      case "compact":
-        wsSend({ t: "compact", chatId, instructions: args || undefined });
-        toast(args ? "Compacting with custom instructions…" : "Compacting context…");
-        return;
-      case "name":
-        if (!args) {
-          toast("Usage: /name <new name>");
-          return;
-        }
-        wsSend({ t: "rename", chatId, name: args });
-        toast(`Renaming chat to “${args}”`);
-        return;
-      case "session": {
-        const stats = useLounge.getState().views[chatId]?.stats;
-        if (!stats) {
-          wsSend({ t: "stats", chatId });
-          toast("No stats yet — send a message first.");
-          return;
-        }
-        const pct = stats.contextUsage?.percent;
-        toast(
-          `${stats.totalMessages} messages · ${stats.tokens.total.toLocaleString()} tokens${
-            pct != null ? ` · context ${Math.round(pct)}%` : ""
-          } · $${stats.cost.toFixed(2)}`,
-        );
-        return;
-      }
-      case "copy": {
-        const text = lastAssistantText(useLounge.getState().views[chatId]?.messages ?? []);
-        if (!text) {
-          toast("No assistant answer to copy");
-          return;
-        }
-        try {
-          await navigator.clipboard.writeText(text);
-          toast("Copied last assistant answer");
-        } catch {
-          toast("Copy failed");
-        }
-        return;
-      }
-      case "export":
-        wsSend({ t: "export_html", chatId });
-        toast("Exporting standalone HTML…");
-        return;
-    }
-  };
-
   const selectCommand = (c: PiCommand) => {
     const native = c.source === "lounge" ? NATIVE_COMMANDS.find((n) => n.name === c.name) : undefined;
     if (native && !native.takesArgs) {
       setDraft("");
       setCmdDismissed(true);
-      void runNative(native.name, "");
+      void runNativeCommand(chatId, native.name, "");
       taRef.current?.focus();
       return;
     }
@@ -199,7 +144,7 @@ export function Composer({
       setDraft("");
       setImages([]);
       setSending(false);
-      void runNative(native.name, native.args);
+      void runNativeCommand(chatId, native.name, native.args);
       onSent?.();
       taRef.current?.focus();
       return;

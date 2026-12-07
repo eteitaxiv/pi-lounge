@@ -17,6 +17,7 @@ export function registerWs(app: FastifyInstance, manager: ChatManager) {
     const listener: ChatEvents = {
       onUpdate: (chatId, update) => send({ t: "chat:update", chatId, ...update }),
       onExtensionUi: (chatId, request) => send({ t: "chat:ui", chatId, request }),
+      onCustomUi: (chatId, screen) => send({ t: "custom_ui", chatId, screen }),
       onEnded: (chatId, reason) => send({ t: "chat:ended", chatId, reason }),
       onListChanged: () => send({ t: "snapshot", chats: manager.list() }),
       // Full-state pushes (resync after branch switches, etc.)
@@ -128,6 +129,9 @@ export function registerWs(app: FastifyInstance, manager: ChatManager) {
           }
           case "compact":
             await manager.compact(msg.chatId, msg.instructions);
+            break;
+          case "custom_ui_input":
+            manager.customUiInput(msg.chatId, msg.id, msg.data, msg.close);
             break;
           default:
             break;

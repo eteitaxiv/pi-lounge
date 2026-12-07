@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type {
   ChatUpdate,
   ChatView,
+  CustomUiScreen,
   ExtensionUiRequest,
   LiveChatSummary,
   PiCommand,
@@ -68,6 +69,8 @@ interface LoungeState {
   /** When the composer last sent a slash command, and when a chat last showed output. */
   commandSentAt: Record<string, number>;
   commandActivity: Record<string, number>;
+  /** Terminal-only extension UIs captured by the bridge, per chat. */
+  customUi: Record<string, CustomUiScreen[]>;
   // request/response payloads (settings popover, branching, tree, export)
   modelsPayload: { chatId: string; models: any[] } | null;
   thinkingLevelsPayload: { chatId: string; levels: string[] } | null;
@@ -99,6 +102,7 @@ interface LoungeState {
   insertCommand: (chatId: string, text: string) => void;
   clearCommandInsert: () => void;
   noteCommandSent: (chatId: string) => void;
+  dismissCustomUi: (chatId: string, id: string) => void;
   setTheme: (t: Theme) => void;
   toggleTheme: () => void;
 }
@@ -159,6 +163,7 @@ export const useLounge = create<LoungeState>((set, get) => ({
   commandWatch: null,
   commandSentAt: {},
   commandActivity: {},
+  customUi: {},
   modelsPayload: null,
   thinkingLevelsPayload: null,
   forkListPayload: null,
@@ -218,6 +223,11 @@ export const useLounge = create<LoungeState>((set, get) => ({
       commandSentAt: { ...get().commandSentAt, [chatId]: Date.now() },
       commandWatch: null,
     }),
+
+  dismissCustomUi: (chatId, id) => {
+    const list = get().customUi[chatId] ?? [];
+    set({ customUi: { ...get().customUi, [chatId]: list.filter((s) => s.id !== id) } });
+  },
 
   saveWorkspace: async (ws) => {
     const saved = await saveDefaultWorkspace(ws);
@@ -281,13 +291,13 @@ export const useLounge = create<LoungeState>((set, get) => ({
     // "terminal-only?" timer from firing.
     const watch = state.commandWatch;
     if (watch) {
-      if (msg.t === "chat:ui" && msg.chatId === watch.chatId) {
+      if ((msg.t === "chat:ui" || msg.t === "custom_ui") && msg.chatId === watch.chatId) {
         set({ commandWatch: { ...watch, sawOutput: true } });
       } else if (msg.t === "chat:update" && msg.chatId === watch.chatId && (msg.append || msg.streaming)) {
         set({ commandWatch: { ...watch, sawOutput: true } });
       }
     }
-    if ((msg.t === "chat:ui") || (msg.t === "chat:update" && (msg.append || msg.streaming))) {
+    if (msg.t === "chat:ui" || msg.t === "custom_ui" || (msg.t === "chat:update" && (msg.append || msg.streaming))) {
       set({ commandActivity: { ...get().commandActivity, [msg.chatId]: Date.now() } });
     }
     switch (msg.t) {
@@ -359,7 +369,9 @@ export const useLounge = create<LoungeState>((set, get) => ({
         // silently instead of toasting "chat not found".
         const views = { ...state.views };
         delete views[msg.chatId];
-        set({ views, ...(state.activeChatId === msg.chatId ? { activeChatId: null } : {}) });
+        const customUi = { ...state.customUi };
+        delete customUi[msg.chatId];
+        set({ views, customUi, ...(state.activeChatId === msg.chatId ? { activeChatId: null } : {}) });
         try {
           if (localStorage.getItem("lounge.lastChat") === msg.chatId) localStorage.removeItem("lounge.lastChat");
         } catch {}
@@ -368,7 +380,9 @@ export const useLounge = create<LoungeState>((set, get) => ({
       case "chat:ended": {
         const views = { ...state.views };
         delete views[msg.chatId];
-        set({ views });
+        const customUi = { ...state.customUi };
+        delete customUi[msg.chatId];
+        set({ views, customUi });
         if (state.activeChatId === msg.chatId) {
           set({ activeChatId: null });
           get().toast(msg.reason);
@@ -397,6 +411,17 @@ export const useLounge = create<LoungeState>((set, get) => ({
       case "commands":
         set({ commands: { ...state.commands, [msg.chatId]: msg.commands } });
         break;
+      case "custom_ui": {
+        const list = state.customUi[msg.chatId] ?? [];
+        if (msg.screen.closed) {
+          set({ customUi: { ...state.customUi, [msg.chatId]: list.filter((s) => s.id !== msg.screen.id) } });
+        } else {
+          const idx = list.findIndex((s) => s.id === msg.screen.id);
+          const next = idx >= 0 ? list.map((s) => (s.id === msg.screen.id ? msg.screen : s)) : [...list, msg.screen];
+          set({ customUi: { ...state.customUi, [msg.chatId]: next } });
+        }
+        break;
+      }
       case "command_handled": {
         // Extension commands are consumed without a normal user-message event,
         // so echo the invocation locally. If nothing renders shortly after,

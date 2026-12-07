@@ -41,12 +41,13 @@ export class PiChild {
     args: string[],
     cwd: string,
     handlers: PiChildHandlers,
+    extraEnv: Record<string, string> = {},
   ) {
     this.handlers = handlers;
     this.proc = spawn(piBin, ["--mode", "rpc", ...args], {
       cwd,
       stdio: ["pipe", "pipe", "pipe"],
-      env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1" },
+      env: { ...process.env, FORCE_COLOR: "0", NO_COLOR: "1", ...extraEnv },
     });
 
     this.proc.stdout!.on("data", (chunk: Buffer) => {

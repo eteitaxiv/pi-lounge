@@ -1,6 +1,8 @@
 import { useState } from "react";
 import type { SessionStats } from "../../../server/src/shared/protocol.ts";
 import { useLounge } from "../store.ts";
+import { wsSend } from "../ws.ts";
+import { NATIVE_COMMANDS, runNativeCommand } from "../nativeCommands.ts";
 import { IconHelp, IconPanelLeft, IconPanelRight, IconX } from "./icons.tsx";
 import { ChatMenu } from "./ChatMenu.tsx";
 import { ChatSettingsPopover } from "./ChatSettingsPopover.tsx";
@@ -116,9 +118,20 @@ export function Header() {
         <CommandsDialog
           chatId={isLive && activeChatId ? activeChatId : null}
           onClose={() => setCommandsOpen(false)}
-          onInsert={(text) => {
-            if (activeChatId && isLive) useLounge.getState().insertCommand(activeChatId, text);
-            else useLounge.getState().toast("Open a live chat to use commands");
+          onRun={(name, source) => {
+            if (!activeChatId || !isLive) {
+              useLounge.getState().toast("Open a live chat to use commands");
+              setCommandsOpen(false);
+              return;
+            }
+            if (source === "lounge") {
+              const def = NATIVE_COMMANDS.find((c) => c.name === name);
+              if (def?.takesArgs) useLounge.getState().insertCommand(activeChatId, `/${name} `);
+              else void runNativeCommand(activeChatId, name, "");
+            } else {
+              useLounge.getState().noteCommandSent(activeChatId);
+              wsSend({ t: "prompt", chatId: activeChatId, message: `/${name}` });
+            }
             setCommandsOpen(false);
           }}
         />
