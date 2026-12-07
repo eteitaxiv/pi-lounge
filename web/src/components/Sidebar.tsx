@@ -197,108 +197,104 @@ export function Sidebar() {
         </button>
       </div>
 
-      {/* chat list */}
-      {appView === "chats" ? (
-        <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
-          {pinnedSessions.length > 0 && (
-            <Section label="Pinned">
-              {pinnedSessions.map((s) => (
-                <ChatRow
-                  key={s.file}
-                  active={useLounge.getState().history?.summary.file === s.file && !activeChatId}
-                  onClick={() => openPinned(s)}
-                  onMenu={(e) => openMenu(e, { kind: "session", session: s })}
-                  leading={<IconPin size={11} className="shrink-0 text-accent" />}
-                  title={s.title ?? "Untitled"}
-                  trailing={<WorkspaceTag cwd={s.cwd} />}
-                />
-              ))}
-            </Section>
-          )}
+      {/* chat list — always visible; only the main pane changes */}
+      <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
+        {pinnedSessions.length > 0 && (
+          <Section label="Pinned">
+            {pinnedSessions.map((s) => (
+              <ChatRow
+                key={s.file}
+                active={useLounge.getState().history?.summary.file === s.file && !activeChatId}
+                onClick={() => openPinned(s)}
+                onMenu={(e) => openMenu(e, { kind: "session", session: s })}
+                leading={<IconPin size={11} className="shrink-0 text-accent" />}
+                title={s.title ?? "Untitled"}
+                trailing={<WorkspaceTag cwd={s.cwd} />}
+              />
+            ))}
+          </Section>
+        )}
 
-          {liveVisible.length > 0 && (
-            <Section label="Live now">
-              {liveVisible.map((c: LiveChatSummary) => (
-                <ChatRow
-                  key={c.chatId}
-                  active={activeChatId === c.chatId}
-                  onClick={() => {
-                    useLounge.getState().setActive(c.chatId);
-                    if (!views[c.chatId]) wsSend({ t: "open", chatId: c.chatId });
-                    closeOnMobile();
-                  }}
-                  onMenu={(e) => openMenu(e, { kind: "live", chat: c })}
-                  leading={
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        wsSend({ t: "close", chatId: c.chatId });
-                      }}
-                      className="relative flex h-4 w-4 shrink-0 items-center justify-center"
-                      title="close live chat"
-                    >
-                      <span
-                        className={`h-1.5 w-1.5 rounded-full transition-opacity group-hover:opacity-0 ${
-                          c.running ? "bg-accent dot-pulse" : "bg-sage"
-                        }`}
-                      />
-                      <IconX
-                        size={11}
-                        className="absolute text-faint opacity-0 transition-opacity group-hover:opacity-100 hover:text-rose"
-                      />
-                    </button>
-                  }
-                  title={c.title ?? "New chat"}
-                />
-              ))}
-            </Section>
-          )}
+        {liveVisible.length > 0 && (
+          <Section label="Live now">
+            {liveVisible.map((c: LiveChatSummary) => (
+              <ChatRow
+                key={c.chatId}
+                active={activeChatId === c.chatId}
+                onClick={() => {
+                  useLounge.getState().setActive(c.chatId);
+                  if (!views[c.chatId]) wsSend({ t: "open", chatId: c.chatId });
+                  closeOnMobile();
+                }}
+                onMenu={(e) => openMenu(e, { kind: "live", chat: c })}
+                leading={
+                  <button
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      wsSend({ t: "close", chatId: c.chatId });
+                    }}
+                    className="relative flex h-4 w-4 shrink-0 items-center justify-center"
+                    title="close live chat"
+                  >
+                    <span
+                      className={`h-1.5 w-1.5 rounded-full transition-opacity group-hover:opacity-0 ${
+                        c.running ? "bg-accent dot-pulse" : "bg-sage"
+                      }`}
+                    />
+                    <IconX
+                      size={11}
+                      className="absolute text-faint opacity-0 transition-opacity group-hover:opacity-100 hover:text-rose"
+                    />
+                  </button>
+                }
+                title={c.title ?? "New chat"}
+              />
+            ))}
+          </Section>
+        )}
 
-          {groups.length === 0 && liveVisible.length === 0 && pinnedSessions.length === 0 && (
-            <div className="px-4 pt-10 text-center">
-              <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-2xl border border-edge bg-surface text-faint">
-                <IconChat size={18} />
-              </div>
-              <div className="text-[13px] text-muted">No conversations yet</div>
-              <div className="mt-1 text-[12px] text-faint">Start one above.</div>
+        {groups.length === 0 && liveVisible.length === 0 && pinnedSessions.length === 0 && (
+          <div className="px-4 pt-10 text-center">
+            <div className="mx-auto mb-3 flex h-10 w-10 items-center justify-center rounded-2xl border border-edge bg-surface text-faint">
+              <IconChat size={18} />
             </div>
-          )}
+            <div className="text-[13px] text-muted">No conversations yet</div>
+            <div className="mt-1 text-[12px] text-faint">Start one above.</div>
+          </div>
+        )}
 
-          {visibleGroups.map(([label, items]) => (
-            <Section key={label} label={label}>
-              {items.map((s) => (
-                <ChatRow
-                  key={s.file}
-                  active={useLounge.getState().history?.summary.file === s.file && !activeChatId}
-                  onClick={() => void openSession(s.file)}
-                  onMenu={(e) => openMenu(e, { kind: "session", session: s })}
-                  title={s.title ?? "Untitled"}
-                  trailing={<WorkspaceTag cwd={s.cwd} />}
-                />
-              ))}
-            </Section>
-          ))}
+        {visibleGroups.map(([label, items]) => (
+          <Section key={label} label={label}>
+            {items.map((s) => (
+              <ChatRow
+                key={s.file}
+                active={useLounge.getState().history?.summary.file === s.file && !activeChatId}
+                onClick={() => void openSession(s.file)}
+                onMenu={(e) => openMenu(e, { kind: "session", session: s })}
+                title={s.title ?? "Untitled"}
+                trailing={<WorkspaceTag cwd={s.cwd} />}
+              />
+            ))}
+          </Section>
+        ))}
 
-          {!showAll && hiddenCount > 0 && (
-            <button
-              onClick={() => setShowAll(true)}
-              className="mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[12px] text-faint transition-colors hover:bg-surface2 hover:text-muted"
-            >
-              <IconChevronDown size={13} /> Show {hiddenCount} older chats
-            </button>
-          )}
-          {showAll && groups.length > 3 && (
-            <button
-              onClick={() => setShowAll(false)}
-              className="mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[12px] text-faint transition-colors hover:bg-surface2 hover:text-muted"
-            >
-              <IconChevronRight size={13} className="rotate-[-90deg]" /> Show less
-            </button>
-          )}
-        </div>
-      ) : (
-        <div className="min-h-0 flex-1" />
-      )}
+        {!showAll && hiddenCount > 0 && (
+          <button
+            onClick={() => setShowAll(true)}
+            className="mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[12px] text-faint transition-colors hover:bg-surface2 hover:text-muted"
+          >
+            <IconChevronDown size={13} /> Show {hiddenCount} older chats
+          </button>
+        )}
+        {showAll && groups.length > 3 && (
+          <button
+            onClick={() => setShowAll(false)}
+            className="mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[12px] text-faint transition-colors hover:bg-surface2 hover:text-muted"
+          >
+            <IconChevronRight size={13} className="rotate-[-90deg]" /> Show less
+          </button>
+        )}
+      </div>
 
       {/* bottom navigation — out of the way, out of mind */}
       <div className="grid shrink-0 grid-cols-4 gap-1 border-t border-edge p-2">
