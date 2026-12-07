@@ -244,9 +244,8 @@ export default function App() {
               <MessageList view={view} chatId={view.chatId} />
             </ScrollArea>
             {view.extensionUi.length > 0 && (
-              <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
-                <div className="absolute inset-0 bg-black/60 backdrop-blur-sm fade-in" />
-                <div className="relative max-h-[78vh] w-full max-w-lg overflow-y-auto rounded-2xl">
+              <div className="pointer-events-none fixed inset-x-3 bottom-3 z-[90] sm:inset-x-auto sm:bottom-4 sm:right-4 sm:w-[440px]">
+                <div className="pointer-events-auto">
                   <ExtensionBubbles chatId={view.chatId} requests={view.extensionUi} />
                 </div>
               </div>

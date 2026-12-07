@@ -1,11 +1,11 @@
 import { useEffect, useState } from "react";
 import { useLounge } from "../store.ts";
 import { wsSend } from "../ws.ts";
-import { IconCheck, IconMoon, IconSettings, IconSun } from "../components/icons.tsx";
+import { IconCheck, IconMoon, IconSettings, IconSun, IconX } from "../components/icons.tsx";
 
 /** Settings — a real page, not a transparent popover. */
 export function SettingsView() {
-  const { theme, setTheme, prefs, setPref, defaultWorkspace, saveWorkspace, activeChatId, views, modelsPayload, thinkingLevelsPayload, toast } =
+  const { theme, setTheme, prefs, setPref, defaultWorkspace, saveWorkspace, activeChatId, views, modelsPayload, thinkingLevelsPayload, toast, setAppView } =
     useLounge();
   const [ws, setWs] = useState(defaultWorkspace ?? "");
   const [wsSaved, setWsSaved] = useState(false);
@@ -14,6 +14,14 @@ export function SettingsView() {
   useEffect(() => {
     setWs(defaultWorkspace ?? "");
   }, [defaultWorkspace]);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAppView("chats");
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [setAppView]);
 
   useEffect(() => {
     if (!activeChatId) return;
@@ -49,6 +57,9 @@ export function SettingsView() {
             <h2 className="font-display text-[26px] font-medium tracking-[-0.01em] text-ink">Settings</h2>
             <p className="mt-0.5 text-[13px] text-muted">Make the room yours. Preferences sync across your devices.</p>
           </div>
+          <button onClick={() => setAppView("chats")} className="icon-btn ml-auto" title="close settings">
+            <IconX size={18} />
+          </button>
         </div>
 
         <div className="space-y-4">

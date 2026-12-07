@@ -1,7 +1,8 @@
 import type { SessionStats } from "../../../server/src/shared/protocol.ts";
 import { useLounge } from "../store.ts";
-import { IconPanelLeft, IconPanelRight, IconSettings } from "./icons.tsx";
+import { IconPanelLeft, IconPanelRight, IconX } from "./icons.tsx";
 import { ChatMenu } from "./ChatMenu.tsx";
+import { ChatSettingsPopover } from "./ChatSettingsPopover.tsx";
 
 function ContextMeter({ stats }: { stats: SessionStats }) {
   const pct = stats.contextUsage?.percent ?? null;
@@ -51,7 +52,7 @@ export function Header() {
   const running = view?.running ?? false;
 
   return (
-    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-edge bg-base/85 px-3 backdrop-blur-xl">
+    <header className="relative z-30 flex h-14 shrink-0 items-center gap-2 border-b border-edge bg-base/85 px-3 backdrop-blur-xl">
       {!leftOpen && (
         <button onClick={toggleLeft} className="icon-btn" title="open sidebar">
           <IconPanelLeft size={17} />
@@ -78,12 +79,13 @@ export function Header() {
           {view.thinkingLevel && view.thinkingLevel !== "off" ? ` · ${view.thinkingLevel}` : ""}
         </span>
       )}
-      {appView === "chats" && (
-        <button onClick={() => setAppView("settings")} className="icon-btn" title="settings">
-          <IconSettings size={16} />
+      {appView === "chats" && activeChatId && <ChatSettingsPopover chatId={activeChatId} />}
+      {(view || history) && appView === "chats" && <ChatMenu variant={view ? "live" : "history"} />}
+      {appView === "settings" && (
+        <button onClick={() => setAppView("chats")} className="icon-btn" title="close settings">
+          <IconX size={17} />
         </button>
       )}
-      {(view || history) && appView === "chats" && <ChatMenu variant={view ? "live" : "history"} />}
       {appView === "chats" && (
         <button
           onClick={toggleRight}
