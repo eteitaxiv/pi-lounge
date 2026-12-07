@@ -266,6 +266,9 @@ export default function App() {
 
   const workspaceRoot = view?.cwd ?? history?.summary.cwd ?? defaultWorkspace ?? "~";
   const scrollKey = view?.chatId ?? history?.summary.file ?? "empty";
+  const customScreens = activeChatId ? (customUi[activeChatId] ?? []) : [];
+  const activeScreen =
+    [...customScreens].reverse().find((s) => s.readOnly) ?? customScreens[customScreens.length - 1];
 
   return (
     <div className="app-backdrop flex h-full overflow-hidden text-ink">
@@ -356,12 +359,7 @@ export default function App() {
       {searchOpen && <SearchPalette onClose={() => useLounge.getState().setSearchOpen(false)} />}
       {newChatOpen && <NewChatDialog onClose={() => useLounge.getState().setNewChatOpen(false)} />}
 
-      {activeChatId && (customUi[activeChatId]?.length ?? 0) > 0 && (
-        <CustomUiDialog
-          chatId={activeChatId}
-          screen={customUi[activeChatId][customUi[activeChatId].length - 1]}
-        />
-      )}
+      {activeChatId && activeScreen && <CustomUiDialog chatId={activeChatId} screen={activeScreen} />}
 
       {/* toasts */}
       <div className="pointer-events-none fixed bottom-5 left-1/2 z-[80] flex -translate-x-1/2 flex-col items-center gap-2">

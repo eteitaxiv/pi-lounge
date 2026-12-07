@@ -74,8 +74,21 @@ export function CustomUiDialog({ chatId, screen }: { chatId: string; screen: Cus
     return Math.max(24, Math.min(max, 160));
   }, [screen.lines]);
 
+  function close() {
+    wsSend({ t: "custom_ui_input", chatId, id: screen.id, close: true });
+    useLounge.getState().dismissCustomUi(chatId, screen.id);
+  }
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (screen.readOnly) {
+        if (e.key === "Escape") {
+          e.preventDefault();
+          e.stopPropagation();
+          close();
+        }
+        return;
+      }
       // The panel is a terminal surface: swallow keys while it is open.
       e.preventDefault();
       e.stopPropagation();
@@ -84,12 +97,7 @@ export function CustomUiDialog({ chatId, screen }: { chatId: string; screen: Cus
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [chatId, screen.id]);
-
-  const close = () => {
-    wsSend({ t: "custom_ui_input", chatId, id: screen.id, close: true });
-    useLounge.getState().dismissCustomUi(chatId, screen.id);
-  };
+  }, [chatId, screen.id, screen.readOnly]);
 
   return (
     <div className="fixed inset-0 z-[95] flex items-center justify-center p-4">
@@ -97,8 +105,10 @@ export function CustomUiDialog({ chatId, screen }: { chatId: string; screen: Cus
       <div className="pop-in relative flex max-h-[88vh] min-w-[320px] max-w-[96vw] flex-col overflow-hidden rounded-2xl border border-edge bg-elevated shadow-lift">
         <div className="flex h-11 shrink-0 items-center gap-2 border-b border-edge px-4">
           <IconTerminal size={14} className="text-accent" />
-          <span className="text-[12.5px] font-medium text-ink">Command UI</span>
-          <span className="hidden text-[11px] text-faint sm:inline">keys are forwarded to the extension</span>
+          <span className="text-[12.5px] font-medium text-ink">{screen.title ?? "Command UI"}</span>
+          <span className="hidden text-[11px] text-faint sm:inline">
+            {screen.readOnly ? "read-only view · Esc to close" : "keys are forwarded to the extension"}
+          </span>
           <button onClick={close} className="icon-btn ml-auto h-7 w-7" title="close">
             <IconX size={14} />
           </button>

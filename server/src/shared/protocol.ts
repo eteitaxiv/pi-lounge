@@ -210,6 +210,9 @@ export interface CustomUiScreen {
   width?: number;
   error?: string;
   closed?: boolean;
+  title?: string;
+  readOnly?: boolean;
+  ts?: number;
 }
 
 export interface SearchHit {

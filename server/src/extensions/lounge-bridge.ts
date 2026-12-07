@@ -15,7 +15,7 @@
  *   <id>.input.json   { data } | { close: true } — written by the server
  */
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
 interface Captured {
@@ -60,6 +60,41 @@ export default function (pi: ExtensionAPI) {
   const ensureTimer = () => {
     if (timer) return;
     timer = setInterval(() => {
+      // Editor shim: an extension asked to open a file. Turn it into a
+      // read-only screen instead of letting it write to RPC stdout.
+      for (const f of readdirSync(dir)) {
+        if (!f.startsWith("editor-request-") || !f.endsWith(".json")) continue;
+        const full = join(dir, f);
+        let info: any;
+        try {
+          info = JSON.parse(readFileSync(full, "utf8"));
+        } catch {
+          rmSync(full, { force: true });
+          continue;
+        }
+        rmSync(full, { force: true });
+        const id = `editor-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+        try {
+          const content = readFileSync(String(info.path), "utf8");
+          writeFileSync(
+            join(dir, `${id}.screen.json`),
+            JSON.stringify({
+              id,
+              lines: content.replace(/\r/g, "").split("\n"),
+              width: 100,
+              title: String(info.path).split("/").pop() ?? "editor",
+              readOnly: true,
+              ts: Date.now(),
+            }),
+          );
+        } catch (e) {
+          writeFileSync(
+            join(dir, `${id}.screen.json`),
+            JSON.stringify({ id, error: `Could not open ${info?.path}: ${e}`, ts: Date.now() }),
+          );
+        }
+      }
+
       for (const c of [...components.values()]) {
         const inputPath = join(dir, `${c.id}.input.json`);
         let raw: string;

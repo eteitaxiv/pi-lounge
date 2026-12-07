@@ -18,6 +18,7 @@ import type {
 } from "../shared/protocol.ts";
 
 const BRIDGE_EXTENSION = fileURLToPath(new URL("../extensions/lounge-bridge.ts", import.meta.url));
+const EDITOR_SCRIPT = fileURLToPath(new URL("../extensions/lounge-editor.cjs", import.meta.url));
 
 export interface ChatEvents {
   /** Broadcast an update to every attached client. */
@@ -179,7 +180,7 @@ export class ChatManager {
           if (c && /error|fatal/i.test(line)) c.view.meta.error = line.slice(0, 300);
         },
       },
-      { LOUNGE_BRIDGE_DIR: bridgeDir },
+      { LOUNGE_BRIDGE_DIR: bridgeDir, VISUAL: EDITOR_SCRIPT, EDITOR: EDITOR_SCRIPT },
     );
 
     const chat: LiveChat = {
@@ -485,6 +486,9 @@ export class ChatManager {
             lines: Array.isArray(data.lines) ? data.lines : undefined,
             width: typeof data.width === "number" ? data.width : undefined,
             error: data.error ? String(data.error) : undefined,
+            title: data.title ? String(data.title) : undefined,
+            readOnly: data.readOnly === true,
+            ts: typeof data.ts === "number" ? data.ts : undefined,
           });
         } else if (f.endsWith(".closed.json")) {
           const data = JSON.parse(readFileSync(full, "utf8"));
