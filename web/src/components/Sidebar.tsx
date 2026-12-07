@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import type { LiveChatSummary, SessionSummary } from "../../../server/src/shared/protocol.ts";
 import { useLounge } from "../store.ts";
 import { fetchSession } from "../api.ts";
-import { wsSend } from "../ws.ts";
+import { startNewChat, wsSend } from "../ws.ts";
 import { ChatRowMenu, type RowTarget } from "./ChatRowMenu.tsx";
 import {
   IconBook,
@@ -58,8 +58,7 @@ export function Sidebar() {
     theme,
     toggleTheme,
     connected,
-    defaultWorkspace,
-  } = useLounge();
+    } = useLounge();
   const [showAll, setShowAll] = useState(false);
   const [menu, setMenu] = useState<{ target: RowTarget; x: number; y: number } | null>(null);
 
@@ -70,7 +69,7 @@ export function Sidebar() {
   };
 
   const newChat = () => {
-    wsSend({ t: "new", ...(defaultWorkspace ? { cwd: defaultWorkspace } : {}) });
+    startNewChat();
     setAppView("chats");
     closeOnMobile();
   };

@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useLounge } from "../store.ts";
-import { wsSend } from "../ws.ts";
+import { startNewChat } from "../ws.ts";
 import { IconCheck, IconFolder, IconX } from "./icons.tsx";
 
 /**
@@ -26,7 +26,7 @@ export function NewChatDialog({ onClose }: { onClose: () => void }) {
 
   const start = () => {
     const ws = cwd.trim() || defaultWorkspace || undefined;
-    wsSend({ t: "new", ...(ws ? { cwd: ws } : {}) });
+    startNewChat(ws);
     useLounge.getState().setAppView("chats");
     onClose();
   };

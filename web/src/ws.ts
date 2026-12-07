@@ -71,6 +71,21 @@ export function startWs() {
   });
 }
 
+/**
+ * Start a chat optimistically: the pane appears instantly with a client-side
+ * id, and the server adopts that id while pi warms up in the background.
+ */
+export function startNewChat(cwd?: string) {
+  const state = useLounge.getState();
+  const workspace = cwd ?? state.defaultWorkspace ?? undefined;
+  const chatId =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID()
+      : `chat-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+  state.addOptimisticChat(chatId, workspace ?? "");
+  wsSend({ t: "new", chatId, ...(workspace ? { cwd: workspace } : {}) });
+}
+
 export function stopWs() {
   wantConnected = false;
   socket?.close();

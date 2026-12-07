@@ -35,6 +35,8 @@ interface LiveChat {
   /** Coalesced streaming broadcast state */
   streamTimer: NodeJS.Timeout | null;
   lastStreamUpdate: number;
+  /** Resolves once the child finished its initial get_state/switch_session. */
+  ready: Promise<void>;
   /** Auto-title only once per chat, and never over a user-set name. */
   autoNamed: boolean;
 }
@@ -120,9 +122,15 @@ export class ChatManager {
     };
   }
 
-  /** Spawn a new live chat, optionally resuming a historical session file. */
-  async create(opts: { cwd?: string; resumeFile?: string } = {}): Promise<ChatView> {
-    const chatId = randomUUID();
+  /**
+     * Spawn a new live chat, optionally resuming a historical session file.
+     *
+     * New chats return an optimistic view immediately — pi's ~2s startup
+     * happens in the background and patches meta when ready. Resume waits
+     * for the transcript so history renders complete.
+     */
+  async create(opts: { cwd?: string; resumeFile?: string; chatId?: string } = {}): Promise<ChatView> {
+    const chatId = opts.chatId ?? randomUUID();
     const cwd = opts.cwd ?? this.defaultWorkspace;
     const child = new PiChild(this.piBin, [], cwd, {
       onRecord: (record) => this.handleRecord(chatId, record),
@@ -157,25 +165,32 @@ export class ChatManager {
       extensionUi: [],
       streamTimer: null,
       lastStreamUpdate: 0,
+      ready: Promise.resolve(),
       autoNamed: false,
     };
     this.chats.set(chatId, chat);
 
-    // Initialize: load state; resume historical session if requested.
-    try {
-      const state = await child.send({ type: "get_state" });
-      chat.view.applyState(state);
-      if (opts.resumeFile) {
-        await child.send({ type: "switch_session", sessionPath: opts.resumeFile });
-        const after = await child.send({ type: "get_state" });
-        chat.view.applyState(after);
-        const msgs = await child.send({ type: "get_messages" });
-        chat.view.seedFromAgentMessages(msgs?.messages ?? []);
+    // Initialize in the background: load state; resume historical session.
+    chat.ready = (async () => {
+      try {
+        const state = await child.send({ type: "get_state" });
+        chat.view.applyState(state);
+        if (opts.resumeFile) {
+          await child.send({ type: "switch_session", sessionPath: opts.resumeFile });
+          const after = await child.send({ type: "get_state" });
+          chat.view.applyState(after);
+          const msgs = await child.send({ type: "get_messages" });
+          chat.view.seedFromAgentMessages(msgs?.messages ?? []);
+        }
+      } catch (err: any) {
+        chat.view.meta.error = `Failed to initialize chat: ${err.message}`;
       }
-    } catch (err: any) {
-      chat.view.meta.error = `Failed to initialize chat: ${err.message}`;
-    }
+      // Push the learned meta (model, thinking, session file) to open clients.
+      this.emitUpdate(chatId, { patch: { ...chat.view.meta } });
+      this.emitListChanged();
+    })();
 
+    if (opts.resumeFile) await chat.ready;
     this.emitListChanged();
     const snap = this.snapshot(chatId)!;
     void this.refreshStats(chatId);
@@ -185,6 +200,7 @@ export class ChatManager {
   async prompt(chatId: string, message: string, images?: UiImage[]): Promise<void> {
     const c = this.chats.get(chatId);
     if (!c) throw new Error("chat not found");
+    await c.ready;
     if (c.view.meta.running) {
       // Queue a steering message while the agent works (pi requires an explicit behavior).
       await c.child.send({
@@ -205,6 +221,7 @@ export class ChatManager {
   async abort(chatId: string): Promise<void> {
     const c = this.chats.get(chatId);
     if (!c) throw new Error("chat not found");
+    await c.ready;
     // Esc behavior per docs: clear queue first, then abort.
     try {
       await c.child.send({ type: "clear_queue" });
@@ -217,6 +234,7 @@ export class ChatManager {
   async setModel(chatId: string, provider: string, modelId: string): Promise<void> {
     const c = this.chats.get(chatId);
     if (!c) throw new Error("chat not found");
+    await c.ready;
     const model = await c.child.send({ type: "set_model", provider, modelId });
     c.view.meta.model = { id: model.id, name: model.name };
     this.emitUpdate(chatId, { patch: { model: c.view.meta.model } });
@@ -225,6 +243,7 @@ export class ChatManager {
   async setThinking(chatId: string, level: string): Promise<void> {
     const c = this.chats.get(chatId);
     if (!c) throw new Error("chat not found");
+    await c.ready;
     await c.child.send({ type: "set_thinking_level", level });
     c.view.meta.thinkingLevel = level;
     this.emitUpdate(chatId, { patch: { thinkingLevel: level } });
@@ -233,6 +252,7 @@ export class ChatManager {
   async setSteeringMode(chatId: string, mode: string): Promise<void> {
     const c = this.chats.get(chatId);
     if (!c) throw new Error("chat not found");
+    await c.ready;
     await c.child.send({ type: "set_steering_mode", mode });
     c.view.meta.steeringMode = mode;
     this.emitUpdate(chatId, { patch: { steeringMode: mode } });
@@ -241,6 +261,7 @@ export class ChatManager {
   async setAutoCompaction(chatId: string, enabled: boolean): Promise<void> {
     const c = this.chats.get(chatId);
     if (!c) throw new Error("chat not found");
+    await c.ready;
     await c.child.send({ type: "set_auto_compaction", enabled });
     c.view.meta.autoCompaction = enabled;
     this.emitUpdate(chatId, { patch: { autoCompaction: enabled } });
@@ -250,6 +271,7 @@ export class ChatManager {
   async refreshStats(chatId: string): Promise<void> {
     const c = this.chats.get(chatId);
     if (!c || c.child.hasExited) return;
+    await c.ready;
     try {
       const stats = (await c.child.send({ type: "get_session_stats" })) as SessionStats;
       c.view.meta.stats = stats;
@@ -262,6 +284,7 @@ export class ChatManager {
   async tree(chatId: string): Promise<{ tree: TreeNode[]; leafId: string | null }> {
     const c = this.chats.get(chatId);
     if (!c) throw new Error("chat not found");
+    await c.ready;
     const data = await c.child.send({ type: "get_tree" });
     return { tree: simplifyTree(data?.tree ?? []), leafId: data?.leafId ?? null };
   }
@@ -269,6 +292,7 @@ export class ChatManager {
   async exportHtml(chatId: string): Promise<string> {
     const c = this.chats.get(chatId);
     if (!c) throw new Error("chat not found");
+    await c.ready;
     const data = await c.child.send({ type: "export_html" });
     if (!data?.path) throw new Error("export failed");
     return data.path;
@@ -277,6 +301,7 @@ export class ChatManager {
   async availableModels(chatId: string): Promise<any[]> {
     const c = this.chats.get(chatId);
     if (!c) throw new Error("chat not found");
+    await c.ready;
     const data = await c.child.send({ type: "get_available_models" });
     return data?.models ?? [];
   }
@@ -284,6 +309,7 @@ export class ChatManager {
   async thinkingLevels(chatId: string): Promise<string[]> {
     const c = this.chats.get(chatId);
     if (!c) throw new Error("chat not found");
+    await c.ready;
     const data = await c.child.send({ type: "get_available_thinking_levels" });
     return data?.levels ?? ["off"];
   }
@@ -299,6 +325,7 @@ export class ChatManager {
   async forkMessages(chatId: string): Promise<Array<{ entryId: string; text: string }>> {
     const c = this.chats.get(chatId);
     if (!c) throw new Error("chat not found");
+    await c.ready;
     const data = await c.child.send({ type: "get_fork_messages" });
     return data?.messages ?? [];
   }

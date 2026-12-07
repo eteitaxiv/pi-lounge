@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { initialTheme, useLounge } from "./store.ts";
-import { startWs, wsSend } from "./ws.ts";
+import { startNewChat, startWs, wsSend } from "./ws.ts";
 import { fetchHealth } from "./api.ts";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { FileSidebar } from "./components/FileSidebar.tsx";
@@ -28,9 +28,8 @@ function useIsMobile() {
 
 /** New Chat is instant: straight into the default workspace. */
 function startDefaultChat() {
-  const s = useLounge.getState();
-  wsSend({ t: "new", ...(s.defaultWorkspace ? { cwd: s.defaultWorkspace } : {}) });
-  s.setAppView("chats");
+  startNewChat();
+  useLounge.getState().setAppView("chats");
 }
 
 function greeting(): string {

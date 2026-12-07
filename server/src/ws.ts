@@ -43,7 +43,7 @@ export function registerWs(app: FastifyInstance, manager: ChatManager) {
             break;
           }
           case "new": {
-            const view = await manager.create({ cwd: msg.cwd });
+            const view = await manager.create({ cwd: msg.cwd, chatId: msg.chatId });
             send({ t: "chat:state", view });
             break;
           }

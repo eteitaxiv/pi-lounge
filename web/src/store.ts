@@ -68,6 +68,7 @@ interface LoungeState {
   setConnected: (v: boolean) => void;
   applyServerMessage: (msg: ServerMessage) => void;
   setActive: (chatId: string | null) => void;
+  addOptimisticChat: (chatId: string, cwd: string) => void;
   openHistory: (h: HistoricalView | null) => void;
   refreshSessions: () => Promise<void>;
   setAppView: (v: AppView) => void;
@@ -151,6 +152,33 @@ export const useLounge = create<LoungeState>((set, get) => ({
     try {
       if (chatId) localStorage.setItem("lounge.lastChat", chatId);
       else localStorage.removeItem("lounge.lastChat");
+    } catch {}
+  },
+
+  addOptimisticChat: (chatId, cwd) => {
+    const view: ChatView = {
+      chatId,
+      cwd,
+      messages: [],
+      streaming: null,
+      extensionUi: [],
+      running: false,
+      queue: { steering: 0, followUp: 0 },
+      toolRunning: null,
+      status: null,
+      model: null,
+      thinkingLevel: null,
+      steeringMode: null,
+      autoCompaction: null,
+      stats: null,
+      title: null,
+      sessionFile: null,
+      sessionName: null,
+      error: null,
+    };
+    set({ views: { ...get().views, [chatId]: view }, activeChatId: chatId, history: null, appView: "chats" });
+    try {
+      localStorage.setItem("lounge.lastChat", chatId);
     } catch {}
   },
 

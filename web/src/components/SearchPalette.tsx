@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import type { SearchHit } from "../../../server/src/shared/protocol.ts";
 import { fetchSession, searchChats } from "../api.ts";
 import { useLounge } from "../store.ts";
-import { wsSend } from "../ws.ts";
+import { startNewChat } from "../ws.ts";
 import { IconBook, IconChat, IconClock, IconFolder, IconPlus, IconSearch } from "./icons.tsx";
 
 /** ⌘K — full-text search across every chat, plus quick navigation. */
@@ -15,9 +15,7 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
   const { setAppView, setNewChatOpen } = useLounge();
 
   const newChat = () => {
-    const s = useLounge.getState();
-    wsSend({ t: "new", ...(s.defaultWorkspace ? { cwd: s.defaultWorkspace } : {}) });
-    s.setAppView("chats");
+    startNewChat();
     onClose();
   };
 

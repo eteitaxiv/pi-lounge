@@ -191,7 +191,7 @@ export interface TreeNode {
 export type ClientMessage =
   | { t: "hello" }
   | { t: "open"; chatId: string }
-  | { t: "new"; cwd?: string }
+  | { t: "new"; cwd?: string; chatId?: string }
   | { t: "resume"; file: string }
   | { t: "prompt"; chatId: string; message: string; images?: UiImage[] }
   | { t: "abort"; chatId: string }
