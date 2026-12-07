@@ -327,6 +327,25 @@ button,
   padding: 0.3em 0;
 }
 
+/* user bubble markdown — tighter than assistant prose, keeps chat line breaks */
+.user-prose .prose-lounge {
+  max-width: none;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.user-prose .prose-lounge p {
+  margin: 0.35em 0;
+}
+.user-prose .prose-lounge pre {
+  font-size: 12px;
+}
+.user-prose .prose-lounge > *:first-child {
+  margin-top: 0;
+}
+.user-prose .prose-lounge > *:last-child {
+  margin-bottom: 0;
+}
+
 /* code block frame (language label + copy) */
 .codeblock {
   position: relative;

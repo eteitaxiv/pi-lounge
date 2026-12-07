@@ -8,6 +8,7 @@ import type {
   ChatView,
   ExtensionUiRequest,
   LiveChatSummary,
+  PiCommand,
   SessionStats,
   TreeNode,
   UiImage,
@@ -197,25 +198,46 @@ export class ChatManager {
     return snap;
   }
 
-  async prompt(chatId: string, message: string, images?: UiImage[]): Promise<void> {
+  async prompt(chatId: string, message: string, images?: UiImage[]): Promise<string | undefined> {
     const c = this.chats.get(chatId);
     if (!c) throw new Error("chat not found");
     await c.ready;
     if (c.view.meta.running) {
       // Queue a steering message while the agent works (pi requires an explicit behavior).
-      await c.child.send({
+      const res = await c.child.send({
         type: "prompt",
         message,
         images: images?.map((i) => ({ type: "image", data: i.data, mimeType: i.mimeType })),
         streamingBehavior: "steer",
       });
-    } else {
-      await c.child.send({
-        type: "prompt",
-        message,
-        images: images?.map((i) => ({ type: "image", data: i.data, mimeType: i.mimeType })),
-      });
+      return res?.disposition;
     }
+    const res = await c.child.send({
+      type: "prompt",
+      message,
+      images: images?.map((i) => ({ type: "image", data: i.data, mimeType: i.mimeType })),
+    });
+    return res?.disposition;
+  }
+
+  /** Slash commands available in this chat (extension commands, templates, skills). */
+  async commands(chatId: string): Promise<PiCommand[]> {
+    const c = this.chats.get(chatId);
+    if (!c) throw new Error("chat not found");
+    await c.ready;
+    const data = await c.child.send({ type: "get_commands" });
+    return (data?.commands ?? []) as PiCommand[];
+  }
+
+  /** Manual compaction — pi emits the usual compaction events afterwards. */
+  async compact(chatId: string, instructions?: string): Promise<void> {
+    const c = this.chats.get(chatId);
+    if (!c) throw new Error("chat not found");
+    await c.ready;
+    await c.child.send({
+      type: "compact",
+      ...(instructions ? { customInstructions: instructions } : {}),
+    });
   }
 
   async abort(chatId: string): Promise<void> {

@@ -4,6 +4,7 @@ import type {
   ChatView,
   ExtensionUiRequest,
   LiveChatSummary,
+  PiCommand,
   ServerMessage,
   SessionSummary,
   TreeNode,
@@ -55,8 +56,18 @@ interface LoungeState {
   newChatOpen: boolean;
   toasts: { id: number; text: string }[];
   defaultWorkspace: string | null;
+  home: string | null;
   theme: Theme;
   prefs: UiPrefs;
+  // slash commands discovered per live chat
+  commands: Record<string, PiCommand[]>;
+  /** Header ? → composer insertion request. */
+  commandInsert: { chatId: string; text: string; nonce: number } | null;
+  /** A handled extension command we are watching for visible output. */
+  commandWatch: { chatId: string; name: string; sawOutput: boolean } | null;
+  /** When the composer last sent a slash command, and when a chat last showed output. */
+  commandSentAt: Record<string, number>;
+  commandActivity: Record<string, number>;
   // request/response payloads (settings popover, branching, tree, export)
   modelsPayload: { chatId: string; models: any[] } | null;
   thinkingLevelsPayload: { chatId: string; levels: string[] } | null;
@@ -79,11 +90,15 @@ interface LoungeState {
   setNewChatOpen: (v: boolean) => void;
   toast: (text: string) => void;
   setDefaultWorkspace: (ws: string) => void;
+  setHome: (home: string) => void;
   saveWorkspace: (ws: string) => Promise<void>;
   pinSession: (file: string, pinned: boolean) => Promise<void>;
   loadPrefs: () => Promise<void>;
   setPref: (key: keyof UiPrefs, value: boolean) => Promise<void>;
   resolveExtensionUi: (chatId: string, id: string) => void;
+  insertCommand: (chatId: string, text: string) => void;
+  clearCommandInsert: () => void;
+  noteCommandSent: (chatId: string) => void;
   setTheme: (t: Theme) => void;
   toggleTheme: () => void;
 }
@@ -136,8 +151,14 @@ export const useLounge = create<LoungeState>((set, get) => ({
   newChatOpen: false,
   toasts: [],
   defaultWorkspace: null,
+  home: null,
   theme: "dark",
   prefs: { notesOpen: false, thinkingOpen: false, toolsOpen: false },
+  commands: {},
+  commandInsert: null,
+  commandWatch: null,
+  commandSentAt: {},
+  commandActivity: {},
   modelsPayload: null,
   thinkingLevelsPayload: null,
   forkListPayload: null,
@@ -185,6 +206,18 @@ export const useLounge = create<LoungeState>((set, get) => ({
   openHistory: (h) => set({ history: h, activeChatId: null, appView: "chats" }),
 
   setDefaultWorkspace: (ws) => set({ defaultWorkspace: ws }),
+
+  setHome: (home) => set({ home }),
+
+  insertCommand: (chatId, text) => set({ commandInsert: { chatId, text, nonce: Date.now() } }),
+
+  clearCommandInsert: () => set({ commandInsert: null }),
+
+  noteCommandSent: (chatId) =>
+    set({
+      commandSentAt: { ...get().commandSentAt, [chatId]: Date.now() },
+      commandWatch: null,
+    }),
 
   saveWorkspace: async (ws) => {
     const saved = await saveDefaultWorkspace(ws);
@@ -244,6 +277,19 @@ export const useLounge = create<LoungeState>((set, get) => ({
 
   applyServerMessage: (msg) => {
     const state = get();
+    // A watched extension command produced something visible — stop the
+    // "terminal-only?" timer from firing.
+    const watch = state.commandWatch;
+    if (watch) {
+      if (msg.t === "chat:ui" && msg.chatId === watch.chatId) {
+        set({ commandWatch: { ...watch, sawOutput: true } });
+      } else if (msg.t === "chat:update" && msg.chatId === watch.chatId && (msg.append || msg.streaming)) {
+        set({ commandWatch: { ...watch, sawOutput: true } });
+      }
+    }
+    if ((msg.t === "chat:ui") || (msg.t === "chat:update" && (msg.append || msg.streaming))) {
+      set({ commandActivity: { ...get().commandActivity, [msg.chatId]: Date.now() } });
+    }
     switch (msg.t) {
       case "snapshot":
         set({ liveChats: msg.chats });
@@ -348,6 +394,39 @@ export const useLounge = create<LoungeState>((set, get) => ({
       case "export_html":
         set({ exportPayload: { chatId: msg.chatId, path: msg.path } });
         break;
+      case "commands":
+        set({ commands: { ...state.commands, [msg.chatId]: msg.commands } });
+        break;
+      case "command_handled": {
+        // Extension commands are consumed without a normal user-message event,
+        // so echo the invocation locally. If nothing renders shortly after,
+        // tell the user it is probably a terminal-only UI (e.g. /token-burden).
+        const view = state.views[msg.chatId];
+        if (!view) break;
+        const echo: UiMessage = {
+          kind: "notice",
+          id: `cmd-${Date.now()}`,
+          notice: "info",
+          text: `Command: ${msg.command}`,
+          timestamp: Date.now(),
+        };
+        const name = msg.command.trim().split(/\s+/)[0] || msg.command;
+        const sentAt = get().commandSentAt[msg.chatId] ?? 0;
+        const sawOutput = sentAt > 0 && (get().commandActivity[msg.chatId] ?? 0) >= sentAt;
+        set({
+          views: { ...state.views, [msg.chatId]: { ...view, messages: [...view.messages, echo] } },
+          commandWatch: { chatId: msg.chatId, name, sawOutput },
+        });
+        const chatId = msg.chatId;
+        setTimeout(() => {
+          const w = get().commandWatch;
+          if (w && w.chatId === chatId && w.name === name && !w.sawOutput) {
+            get().toast(`${name} produced no visible output — it may use a terminal-only UI.`);
+          }
+          if (w && w.chatId === chatId && w.name === name) set({ commandWatch: null });
+        }, 3500);
+        break;
+      }
       case "error":
         get().toast(msg.message);
         break;

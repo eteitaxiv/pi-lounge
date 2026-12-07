@@ -1,0 +1,57 @@
+import type { UiMessage } from "../../server/src/shared/protocol.ts";
+
+/**
+ * Lounge-native slash commands. pi's `get_commands` only reports extension
+ * commands, prompt templates and skills; pi-web additionally ships built-ins
+ * like /compact and /name. These are ours — executed client-side (or via a
+ * Lounge RPC), never sent to pi as prompt text.
+ */
+export interface NativeCommandDef {
+  name: string;
+  description: string;
+  usage?: string;
+  takesArgs?: boolean;
+}
+
+export const NATIVE_COMMANDS: NativeCommandDef[] = [
+  { name: "new", description: "Start a new chat in the default workspace" },
+  {
+    name: "compact",
+    description: "Compact the conversation context",
+    usage: "/compact [instructions]",
+    takesArgs: true,
+  },
+  { name: "name", description: "Rename this chat", usage: "/name <name>", takesArgs: true },
+  { name: "session", description: "Show message, token and context stats" },
+  { name: "copy", description: "Copy the last assistant answer" },
+  { name: "export", description: "Export this chat as standalone HTML" },
+];
+
+/** Parse a composer line into a native command, or null if it isn't one. */
+export function parseNativeCommand(text: string): { name: string; args: string } | null {
+  const m = /^\/(\S+)(?:\s+([\s\S]*))?$/.exec(text.trim());
+  if (!m) return null;
+  const name = m[1].toLowerCase();
+  const def = NATIVE_COMMANDS.find((c) => c.name === name);
+  if (!def) return null;
+  const args = (m[2] ?? "").trim();
+  // No-arg commands must match exactly — "/new york is big" is a prompt,
+  // not the /new command.
+  if (!def.takesArgs && args) return null;
+  return { name, args };
+}
+
+/** Last non-empty assistant text in a transcript (for /copy). */
+export function lastAssistantText(messages: UiMessage[]): string | null {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.kind !== "assistant") continue;
+    const text = m.blocks
+      .filter((b) => b.type === "text")
+      .map((b) => (b as { text: string }).text)
+      .join("\n\n")
+      .trim();
+    if (text) return text;
+  }
+  return null;
+}

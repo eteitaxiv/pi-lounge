@@ -2,6 +2,7 @@ import { memo, useEffect, useState, type ComponentPropsWithoutRef } from "react"
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
+import remarkBreaks from "remark-breaks";
 import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
 import { useLounge } from "../store.ts";
@@ -129,6 +130,26 @@ const components = {
     return <img src={imgSrc(String(src))} alt={alt ?? ""} loading="lazy" {...rest} />;
   },
   a({ href, children, ...rest }: any) {
+    const h = String(href ?? "");
+    // Footnote refs/backrefs are in-document fragments. Opening them in a new
+    // tab (the default for real links) lands on a blank page — scroll instead.
+    if (h.startsWith("#")) {
+      return (
+        <a
+          href={h}
+          onClick={(e) => {
+            e.preventDefault();
+            const id = decodeURIComponent(h.slice(1));
+            const root = (e.currentTarget as HTMLElement).closest(".prose-lounge") ?? document;
+            const target = root.querySelector(`[id="${CSS.escape(id)}"]`);
+            target?.scrollIntoView({ behavior: "smooth", block: "center" });
+          }}
+          {...rest}
+        >
+          {children}
+        </a>
+      );
+    }
     return (
       <a href={href} target="_blank" rel="noreferrer noopener" {...rest}>
         {children}
@@ -137,11 +158,11 @@ const components = {
   },
 };
 
-export const Markdown = memo(function Markdown({ text }: { text: string }) {
+export const Markdown = memo(function Markdown({ text, breaks = false }: { text: string; breaks?: boolean }) {
   return (
     <div className="prose-lounge">
       <ReactMarkdown
-        remarkPlugins={[remarkGfm, remarkMath]}
+        remarkPlugins={breaks ? [remarkGfm, remarkMath, remarkBreaks] : [remarkGfm, remarkMath]}
         rehypePlugins={[rehypeKatex, [rehypeHighlight, { detect: true, ignoreMissing: true }]]}
         components={components as any}
       >

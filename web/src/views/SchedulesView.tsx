@@ -57,7 +57,8 @@ export function SchedulesView() {
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto max-w-3xl px-5 py-8">
+      <div className="mx-auto flex max-w-5xl items-start gap-6 px-5 py-8">
+        <div className="min-w-0 flex-1">
         <div className="mb-6 flex items-center gap-3">
           <div>
             <h2 className="font-display text-[26px] font-medium tracking-[-0.01em] text-ink">Schedules</h2>
@@ -131,9 +132,59 @@ export function SchedulesView() {
             </div>
           ))}
         </div>
+        </div>
+        <aside className="hidden w-[280px] shrink-0 lg:block">
+          <SchedulerHelp />
+        </aside>
+      </div>
+
+      <div className="px-5 pb-8 lg:hidden">
+        <SchedulerHelp />
       </div>
 
       {logsFor && <LogsModal schedule={logsFor} onClose={() => setLogsFor(null)} />}
+    </div>
+  );
+}
+
+function SchedulerHelp() {
+  return (
+    <div className="card space-y-4 p-4 text-[12px] leading-relaxed text-muted">
+      <div>
+        <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-faint">How scheduling works</div>
+        <p className="mt-1.5">
+          Ask your assistant in any chat. Each schedule runs a headless pi agent in its own folder on a systemd user
+          timer — no need to touch crontab.
+        </p>
+      </div>
+      <div>
+        <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-faint">Try saying</div>
+        <p className="mt-1.5 rounded-xl border border-edge bg-surface px-3 py-2 font-mono text-[11px] leading-relaxed text-ink">
+          “Every Monday at 11:00, run the music digest in ~/Workspace.”
+        </p>
+      </div>
+      <div>
+        <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-faint">Slash command</div>
+        <ul className="mt-1.5 space-y-1">
+          <li>
+            <code className="font-mono text-[11px] text-accent">/scheduler status</code> — store, units and defaults
+          </li>
+          <li>
+            <code className="font-mono text-[11px] text-accent">/scheduler install</code> — install or repair the systemd
+            resources
+          </li>
+        </ul>
+      </div>
+      <div>
+        <div className="text-[10px] font-semibold uppercase tracking-[0.08em] text-faint">Assistant tools</div>
+        <p className="mt-1.5 font-mono text-[10.5px] leading-relaxed text-faint">
+          schedule_list · schedule_create · schedule_update · schedule_pause · schedule_resume · schedule_run ·
+          schedule_delete · schedule_logs
+        </p>
+      </div>
+      <p className="text-[11px] text-faint">
+        Cadence accepts five-field cron or systemd OnCalendar. Missed runs fire on next login (Persistent=true).
+      </p>
     </div>
   );
 }

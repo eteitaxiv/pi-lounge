@@ -50,6 +50,7 @@ export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path:
   const [dialog, setDialog] = useState<Dialog | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const toast = useLounge((s) => s.toast);
+  const home = useLounge((s) => s.home);
 
   useEffect(() => {
     setDir(root);
@@ -80,6 +81,13 @@ export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path:
   }, [dir]);
 
   const refresh = () => dir && load(dir);
+
+  // The shelf may climb from the workspace to ~, but never above it: / is
+  // pi's business, not the UI's.
+  const norm = (p: string) => p.replace(/\/+$/, "") || "/";
+  const here = dir === "~" ? home : dir;
+  const atHome = !!here && !!home && norm(here) === norm(home);
+  const canUp = !!here && norm(here) !== "/" && !atHome;
 
   const openFile = (entry: FsEntry) => {
     const ext = entry.name.split(".").pop()?.toLowerCase() ?? "";
@@ -155,7 +163,12 @@ export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path:
     <div className="flex h-full flex-col bg-elevated">
       {/* toolbar */}
       <div className="flex h-14 shrink-0 items-center gap-1 border-b border-edge px-2">
-        <button onClick={() => dir && setDir(parentDir(dir))} className="icon-btn h-8 w-8" title="up one folder">
+        <button
+          onClick={() => here && canUp && setDir(parentDir(here))}
+          disabled={!canUp}
+          className="icon-btn h-8 w-8 disabled:opacity-30"
+          title={atHome ? "home — top of the shelf" : "up one folder"}
+        >
           <IconChevronLeft size={15} />
         </button>
         <button onClick={() => setDir(root)} className="icon-btn h-8 w-8" title="workspace root">

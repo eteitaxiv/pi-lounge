@@ -190,6 +190,20 @@ export interface UiPrefs {
   toolsOpen: boolean;
 }
 
+/** A slash command discovered by pi (extension command, prompt template, skill). */
+export interface PiCommand {
+  name: string;
+  description?: string;
+  source: "extension" | "prompt" | "skill" | string;
+  sourceInfo?: {
+    path?: string;
+    source?: string;
+    scope?: string;
+    origin?: string;
+    baseDir?: string;
+  };
+}
+
 export interface SearchHit {
   file: string;
   cwd: string;
@@ -267,7 +281,9 @@ export type ClientMessage =
   | { t: "rename"; chatId: string; name: string }
   | { t: "fork_messages"; chatId: string }
   | { t: "fork"; chatId: string; entryId: string }
-  | { t: "branch"; chatId: string; matchText: string; message: string };
+  | { t: "branch"; chatId: string; matchText: string; message: string }
+  | { t: "commands"; chatId: string }
+  | { t: "compact"; chatId: string; instructions?: string };
 
 // ---- WebSocket server → client ----
 export type ServerMessage =
@@ -283,4 +299,6 @@ export type ServerMessage =
   | { t: "export_html"; chatId: string; path: string }
   | { t: "fork_messages"; chatId: string; messages: { entryId: string; text: string }[] }
   | { t: "fork_result"; chatId: string; text: string | null; cancelled: boolean }
+  | { t: "commands"; chatId: string; commands: PiCommand[] }
+  | { t: "command_handled"; chatId: string; command: string }
   | { t: "error"; message: string };

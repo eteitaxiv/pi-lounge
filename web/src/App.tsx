@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { initialTheme, useLounge } from "./store.ts";
 import { startNewChat, startWs, wsSend } from "./ws.ts";
 import { initPwa } from "./pwa.ts";
@@ -127,6 +127,43 @@ function ActionCard({ icon, title, sub, onClick }: { icon: React.ReactNode; titl
   );
 }
 
+/** Drag the right shelf wider — long filenames need room. */
+function ResizeHandle({ onResize }: { onResize: (width: number) => void }) {
+  const dragging = useRef(false);
+  useEffect(() => {
+    const onMove = (e: MouseEvent) => {
+      if (!dragging.current) return;
+      onResize(Math.min(720, Math.max(240, window.innerWidth - e.clientX)));
+    };
+    const onUp = () => {
+      if (!dragging.current) return;
+      dragging.current = false;
+      document.body.style.cursor = "";
+      document.body.style.userSelect = "";
+    };
+    window.addEventListener("mousemove", onMove);
+    window.addEventListener("mouseup", onUp);
+    return () => {
+      window.removeEventListener("mousemove", onMove);
+      window.removeEventListener("mouseup", onUp);
+    };
+  }, [onResize]);
+  return (
+    <div
+      role="separator"
+      aria-orientation="vertical"
+      title="drag to resize"
+      onMouseDown={(e) => {
+        e.preventDefault();
+        dragging.current = true;
+        document.body.style.cursor = "col-resize";
+        document.body.style.userSelect = "none";
+      }}
+      className="absolute inset-y-0 left-0 z-20 w-2 -translate-x-1/2 cursor-col-resize transition-colors hover:bg-accent/30"
+    />
+  );
+}
+
 function ScrollArea({ children, scrollKey }: { children: React.ReactNode; scrollKey: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
@@ -164,6 +201,19 @@ export default function App() {
   const { leftOpen, rightOpen, activeChatId, views, history, defaultWorkspace, liveChats, appView, searchOpen, newChatOpen } =
     useLounge();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [rightWidth, setRightWidth] = useState<number>(() => {
+    try {
+      const v = Number(localStorage.getItem("lounge.rightWidth"));
+      if (Number.isFinite(v) && v >= 240 && v <= 720) return v;
+    } catch {}
+    return 290;
+  });
+  const resizeRight = useCallback((w: number) => {
+    setRightWidth(w);
+    try {
+      localStorage.setItem("lounge.rightWidth", String(Math.round(w)));
+    } catch {}
+  }, []);
   const view = activeChatId ? views[activeChatId] : null;
 
   useEffect(() => {
@@ -173,7 +223,10 @@ export default function App() {
     void useLounge.getState().refreshSessions();
     void useLounge.getState().loadPrefs();
     fetchHealth()
-      .then((h) => useLounge.getState().setDefaultWorkspace(h.workspace))
+      .then((h) => {
+        useLounge.getState().setDefaultWorkspace(h.workspace);
+        if (h.home) useLounge.getState().setHome(h.home);
+      })
       .catch(() => {});
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
@@ -281,7 +334,11 @@ export default function App() {
 
       {/* right sidebar */}
       {rightOpen && !isMobile && appView === "chats" && (
-        <aside className="w-[290px] shrink-0 border-l border-edge">
+        <aside
+          className="relative w-[290px] shrink-0 border-l border-edge"
+          style={{ width: rightWidth }}
+        >
+          <ResizeHandle onResize={resizeRight} />
           <FileSidebar root={workspaceRoot} onInsert={onInsert} />
         </aside>
       )}

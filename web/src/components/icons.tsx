@@ -141,6 +141,9 @@ export const IconSparkles = (p: IconProps) => (
 export const IconTerminal = (p: IconProps) => (
   <Icon {...p}><path d="m4 17 6-6-6-6M12 19h8" /></Icon>
 );
+export const IconHelp = (p: IconProps) => (
+  <Icon {...p}><circle cx="12" cy="12" r="9" /><path d="M9.6 9.2a2.5 2.5 0 0 1 4.8.8c0 1.6-2.4 2-2.4 3.5" /><path d="M12 17h.01" /></Icon>
+);
 export const IconScroll = (p: IconProps) => (
   <Icon {...p}><path d="M8 3h8a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H8a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Z" /><path d="M8 7h8M8 11h8M8 15h5" /></Icon>
 );

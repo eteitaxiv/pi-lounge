@@ -99,7 +99,11 @@ function UserMessage({
               ))}
             </div>
           )}
-          {msg.text && <div className="whitespace-pre-wrap">{msg.text}</div>}
+          {msg.text && (
+            <div className="user-prose">
+              <Markdown text={msg.text} breaks />
+            </div>
+          )}
         </div>
       </div>
       {editing && chatId && <BranchEditor chatId={chatId} original={msg.text} onDone={onEdit} />}

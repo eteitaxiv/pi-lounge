@@ -1,8 +1,10 @@
+import { useState } from "react";
 import type { SessionStats } from "../../../server/src/shared/protocol.ts";
 import { useLounge } from "../store.ts";
-import { IconPanelLeft, IconPanelRight, IconX } from "./icons.tsx";
+import { IconHelp, IconPanelLeft, IconPanelRight, IconX } from "./icons.tsx";
 import { ChatMenu } from "./ChatMenu.tsx";
 import { ChatSettingsPopover } from "./ChatSettingsPopover.tsx";
+import { CommandsDialog } from "./CommandsDialog.tsx";
 
 function ContextMeter({ stats }: { stats: SessionStats }) {
   const pct = stats.contextUsage?.percent ?? null;
@@ -39,6 +41,7 @@ function ContextMeter({ stats }: { stats: SessionStats }) {
 
 export function Header() {
   const { leftOpen, rightOpen, toggleLeft, toggleRight, activeChatId, liveChats, views, history, appView, setAppView } = useLounge();
+  const [commandsOpen, setCommandsOpen] = useState(false);
   const view = activeChatId ? views[activeChatId] : null;
   const isLive = !!activeChatId && liveChats.some((c) => c.chatId === activeChatId);
 
@@ -64,6 +67,15 @@ export function Header() {
         </button>
       )}
       <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        {appView === "chats" && (
+          <button
+            onClick={() => setCommandsOpen(true)}
+            className="icon-btn h-7 w-7 shrink-0"
+            title="commands & shortcuts"
+          >
+            <IconHelp size={16} />
+          </button>
+        )}
         <h1 className="truncate text-[13.5px] font-medium tracking-[-0.005em] text-ink">{title}</h1>
         {running && (
           <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-accent/25 bg-accent-soft px-2 py-0.5 text-[10.5px] font-medium text-accent">
@@ -86,8 +98,8 @@ export function Header() {
       )}
       {appView === "chats" && isLive && activeChatId && <ChatSettingsPopover chatId={activeChatId} />}
       {(view || history) && appView === "chats" && <ChatMenu variant={view ? "live" : "history"} />}
-      {appView === "settings" && (
-        <button onClick={() => setAppView("chats")} className="icon-btn" title="close settings">
+      {appView !== "chats" && (
+        <button onClick={() => setAppView("chats")} className="icon-btn" title="back to chat">
           <IconX size={17} />
         </button>
       )}
@@ -99,6 +111,17 @@ export function Header() {
         >
           <IconPanelRight size={17} />
         </button>
+      )}
+      {commandsOpen && (
+        <CommandsDialog
+          chatId={isLive && activeChatId ? activeChatId : null}
+          onClose={() => setCommandsOpen(false)}
+          onInsert={(text) => {
+            if (activeChatId && isLive) useLounge.getState().insertCommand(activeChatId, text);
+            else useLounge.getState().toast("Open a live chat to use commands");
+            setCommandsOpen(false);
+          }}
+        />
       )}
     </header>
   );

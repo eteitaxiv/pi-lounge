@@ -143,7 +143,14 @@ export function KnowledgeView() {
           >
             <IconPlus size={15} />
           </button>
-          <button onClick={() => setMobileTree(false)} className="icon-btn h-7 w-7 md:hidden" title="close">
+          <button
+            onClick={() => {
+              setMobileTree(false);
+              useLounge.getState().setAppView("chats");
+            }}
+            className="icon-btn h-7 w-7 md:hidden"
+            title="close"
+          >
             <IconX size={14} />
           </button>
         </div>

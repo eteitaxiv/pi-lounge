@@ -52,9 +52,15 @@ export function registerWs(app: FastifyInstance, manager: ChatManager) {
             send({ t: "chat:state", view });
             break;
           }
-          case "prompt":
-            await manager.prompt(msg.chatId, msg.message, msg.images);
+          case "prompt": {
+            const disposition = await manager.prompt(msg.chatId, msg.message, msg.images);
+            // Extension commands are consumed without a run; tell the client so
+            // it can echo the command and explain if nothing renders.
+            if (disposition === "handled") {
+              send({ t: "command_handled", chatId: msg.chatId, command: msg.message.trim() });
+            }
             break;
+          }
           case "abort":
             await manager.abort(msg.chatId);
             break;
@@ -114,6 +120,14 @@ export function registerWs(app: FastifyInstance, manager: ChatManager) {
           }
           case "branch":
             await manager.branch(msg.chatId, msg.matchText, msg.message);
+            break;
+          case "commands": {
+            const commands = await manager.commands(msg.chatId);
+            send({ t: "commands", chatId: msg.chatId, commands });
+            break;
+          }
+          case "compact":
+            await manager.compact(msg.chatId, msg.instructions);
             break;
           default:
             break;

@@ -25,6 +25,9 @@ import {
   IconX,
 } from "./icons.tsx";
 
+const isMac =
+  typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
+
 function groupLabel(mtime: number): string {
   const d = new Date(mtime);
   const now = new Date();
@@ -191,7 +194,7 @@ export function Sidebar() {
           <IconSearch size={14} />
           <span>Search chats</span>
           <span className="ml-auto flex gap-1">
-            <span className="kbd">⌘</span>
+            <span className="kbd">{isMac ? "⌘" : "Ctrl"}</span>
             <span className="kbd">K</span>
           </span>
         </button>

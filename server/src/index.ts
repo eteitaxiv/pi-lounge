@@ -3,6 +3,7 @@ import fastifyStatic from "@fastify/static";
 import fastifyWebsocket from "@fastify/websocket";
 import { existsSync } from "node:fs";
 import { join, dirname } from "node:path";
+import { homedir } from "node:os";
 import { fileURLToPath } from "node:url";
 import { ChatManager, defaultWorkspace } from "./chats/manager.ts";
 import { SessionScanner } from "./sessions/scan.ts";
@@ -44,7 +45,12 @@ async function main() {
     }));
   }
 
-  app.get("/api/health", async () => ({ ok: true, pi: PI_BIN, workspace: manager.workspace }));
+  app.get("/api/health", async () => ({
+    ok: true,
+    pi: PI_BIN,
+    workspace: manager.workspace,
+    home: homedir(),
+  }));
 
   await app.listen({ host: HOST, port: PORT });
   app.log.info(`Pi Lounge listening on http://${HOST}:${PORT}`);

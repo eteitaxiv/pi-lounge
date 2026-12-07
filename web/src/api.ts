@@ -41,7 +41,7 @@ export async function searchChats(q: string): Promise<SearchHit[]> {
   return data.hits ?? [];
 }
 
-export async function fetchHealth(): Promise<{ ok: boolean; workspace: string }> {
+export async function fetchHealth(): Promise<{ ok: boolean; workspace: string; home?: string }> {
   return json(await fetch("/api/health"));
 }
 
