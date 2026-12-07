@@ -6,6 +6,7 @@ import type { SessionScanner } from "./sessions/scan.ts";
 import type { ChatManager } from "./chats/manager.ts";
 import { getSettings, isPinned, updateSettings } from "./settings.ts";
 import { deletePath, makeDir, movePath, uploadFile } from "./fs/ops.ts";
+import { forgetMemory, memoryStats, recallMemories, recentMemories, sleepMemory } from "./memory/store.ts";
 import {
   defaultRoot as knowledgeRoot,
   tree as knowledgeTree,
@@ -211,6 +212,57 @@ export function registerRoutes(app: FastifyInstance, scanner: SessionScanner, ma
       return await uploadFile(body.dir, body.name, body.data);
     } catch (err) {
       return fsErr(reply, err);
+    }
+  });
+
+  // --- Mnemosyne browser (read-only SQLite + CLI for recall/forget) ---
+  app.get("/api/memory/stats", async (_req, reply) => {
+    try {
+      return await memoryStats();
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get("/api/memory/recent", async (req, reply) => {
+    const q = req.query as any;
+    try {
+      return await recentMemories({
+        limit: q?.limit ? Number(q.limit) : undefined,
+        offset: q?.offset ? Number(q.offset) : undefined,
+        tier: typeof q?.tier === "string" ? q.tier : undefined,
+        q: typeof q?.q === "string" ? q.q : undefined,
+      });
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get("/api/memory/recall", async (req, reply) => {
+    const q = (req.query as any)?.q;
+    const topK = Number((req.query as any)?.top_k ?? 10);
+    if (typeof q !== "string" || !q.trim()) return { query: "", results: [] };
+    try {
+      return await recallMemories(q, Number.isFinite(topK) ? topK : 10);
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.delete("/api/memory/:id", async (req, reply) => {
+    try {
+      await forgetMemory((req.params as any).id);
+      return { ok: true };
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post("/api/memory/sleep", async (_req, reply) => {
+    try {
+      return { output: await sleepMemory() };
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 

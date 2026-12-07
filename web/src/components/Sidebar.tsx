@@ -10,6 +10,7 @@ import {
   IconChevronDown,
   IconChevronRight,
   IconClock,
+  IconDatabase,
   IconFolder,
   IconLogo,
   IconMoon,
@@ -44,6 +45,7 @@ function WorkspaceTag({ cwd }: { cwd: string }) {
 const VIEWS = [
   { id: "chats", label: "Chats", icon: IconChat },
   { id: "knowledge", label: "Knowledge", icon: IconBook },
+  { id: "memory", label: "Memory", icon: IconDatabase },
   { id: "schedules", label: "Schedules", icon: IconClock },
 ] as const;
 
@@ -298,7 +300,7 @@ export function Sidebar() {
       )}
 
       {/* bottom navigation — out of the way, out of mind */}
-      <div className="grid shrink-0 grid-cols-3 gap-1 border-t border-edge p-2">
+      <div className="grid shrink-0 grid-cols-4 gap-1 border-t border-edge p-2">
         {VIEWS.map((v) => {
           const active = appView === v.id;
           const Icon = v.icon;

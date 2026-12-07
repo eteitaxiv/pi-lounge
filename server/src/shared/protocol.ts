@@ -126,6 +126,41 @@ export interface SessionSummary {
   pinned: boolean;
 }
 
+export interface MemoryItem {
+  id: string;
+  content: string;
+  source: string | null;
+  timestamp: string | null;
+  importance: number | null;
+  scope: string | null;
+  tier: "working" | "episodic" | "legacy";
+  recallCount?: number;
+  lastRecalled?: string | null;
+  memoryType?: string | null;
+  veracity?: string | null;
+  pinned?: boolean;
+}
+
+export interface MemoryStats {
+  working: number;
+  episodic: number;
+  legacy: number;
+  triples: number;
+  dbPath: string;
+}
+
+export interface RecallHit {
+  id?: string;
+  content?: string;
+  score?: number;
+  timestamp?: string;
+  tier?: string;
+  scope?: string;
+  importance?: number;
+  source?: string;
+  entity_match?: boolean;
+}
+
 export interface UiPrefs {
   notesOpen: boolean;
   thinkingOpen: boolean;

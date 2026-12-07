@@ -13,6 +13,7 @@ import { NewChatDialog } from "./components/NewChatDialog.tsx";
 import { KnowledgeView } from "./views/KnowledgeView.tsx";
 import { SchedulesView } from "./views/SchedulesView.tsx";
 import { SettingsView } from "./views/SettingsView.tsx";
+import { MemoryView } from "./views/MemoryView.tsx";
 import { IconBook, IconChat, IconClock, IconLogo, IconPlus } from "./components/icons.tsx";
 
 function useIsMobile() {
@@ -237,6 +238,8 @@ export default function App() {
           <SchedulesView />
         ) : appView === "settings" ? (
           <SettingsView />
+        ) : appView === "memory" ? (
+          <MemoryView />
         ) : view ? (
           <>
             <ScrollArea scrollKey={scrollKey}>

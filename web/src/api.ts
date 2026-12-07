@@ -1,6 +1,9 @@
 import type {
   KnowledgeSearchHit,
   KnowledgeTree,
+  MemoryItem,
+  MemoryStats,
+  RecallHit,
   ScheduleSummary,
   SearchHit,
   SessionSummary,
@@ -123,6 +126,38 @@ export async function fetchScheduleSession(id: string): Promise<string | null> {
     await fetch(`/api/schedules/${encodeURIComponent(id)}/session`),
   );
   return data.file;
+}
+
+// ---- Mnemosyne browser ----
+export async function fetchMemoryStats(): Promise<MemoryStats> {
+  return json(await fetch("/api/memory/stats"));
+}
+
+export async function fetchRecentMemories(opts: {
+  limit?: number;
+  offset?: number;
+  tier?: string;
+  q?: string;
+}): Promise<{ items: MemoryItem[]; hasMore: boolean }> {
+  const params = new URLSearchParams();
+  if (opts.limit) params.set("limit", String(opts.limit));
+  if (opts.offset) params.set("offset", String(opts.offset));
+  if (opts.tier) params.set("tier", opts.tier);
+  if (opts.q) params.set("q", opts.q);
+  return json(await fetch(`/api/memory/recent?${params.toString()}`));
+}
+
+export async function recallMemories(q: string, topK = 10): Promise<{ query: string; results: RecallHit[] }> {
+  return json(await fetch(`/api/memory/recall?q=${encodeURIComponent(q)}&top_k=${topK}`));
+}
+
+export async function forgetMemory(id: string): Promise<void> {
+  await json(await fetch(`/api/memory/${encodeURIComponent(id)}`, { method: "DELETE" }));
+}
+
+export async function sleepMemory(): Promise<string> {
+  const data = await json<{ output: string }>(await fetch("/api/memory/sleep", { method: "POST" }));
+  return data.output;
 }
 
 // ---- Lounge settings + pins ----

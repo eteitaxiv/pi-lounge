@@ -25,6 +25,10 @@ using pi as a **personal assistant and companion harness**, not a coding IDE.
   folder, drag files into folders, rename, move, delete, download,
   drag-to-attach. Mutations stay inside your home folder and refuse
   credential/state directories.
+- **Mnemosyne browser.** Stats, semantic recall, text filter across
+  working/episodic/legacy tiers, copy, forget, and consolidation — reads
+  the SQLite store directly, delegates recall/delete to the CLI so its
+  indexes stay authoritative.
 - **Settings page** for appearance, chat display (keep working notes /
   thinking / tool calls open), default workspace, and the active chat's
   model, thinking, steering, auto-compaction and stats. Question dialogs
