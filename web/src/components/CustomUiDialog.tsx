@@ -62,6 +62,18 @@ export function CustomUiDialog({ chatId, screen }: { chatId: string; screen: Cus
     return convert.toHtml(screen.lines.join("\n"));
   }, [screen.lines]);
 
+  // Fit the panel to the TUI's own width — a captured 80-column overlay
+  // should not float in a 1100px box with a dead right half.
+  const cols = useMemo(() => {
+    if (!screen.lines?.length) return 60;
+    let max = 0;
+    for (const line of screen.lines) {
+      const plain = line.replace(/\x1b\[[0-9;?]*[ -/]*[@-~]/g, "");
+      max = Math.max(max, [...plain].length);
+    }
+    return Math.max(24, Math.min(max, 160));
+  }, [screen.lines]);
+
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       // The panel is a terminal surface: swallow keys while it is open.
@@ -82,7 +94,7 @@ export function CustomUiDialog({ chatId, screen }: { chatId: string; screen: Cus
   return (
     <div className="fixed inset-0 z-[95] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm fade-in" onClick={close} />
-      <div className="pop-in relative flex max-h-[88vh] w-full max-w-[1100px] flex-col overflow-hidden rounded-2xl border border-edge bg-elevated shadow-lift">
+      <div className="pop-in relative flex max-h-[88vh] min-w-[320px] max-w-[96vw] flex-col overflow-hidden rounded-2xl border border-edge bg-elevated shadow-lift">
         <div className="flex h-11 shrink-0 items-center gap-2 border-b border-edge px-4">
           <IconTerminal size={14} className="text-accent" />
           <span className="text-[12.5px] font-medium text-ink">Command UI</span>
@@ -95,7 +107,8 @@ export function CustomUiDialog({ chatId, screen }: { chatId: string; screen: Cus
           <div className="p-4 text-[12.5px] text-rose">{screen.error}</div>
         ) : (
           <pre
-            className="min-h-0 flex-1 overflow-auto bg-codebg p-3 font-mono text-[11.5px] leading-[1.45] text-ink"
+            className="min-h-0 min-w-0 flex-1 overflow-auto bg-codebg p-3 font-mono text-[11.5px] leading-[1.45] text-ink"
+            style={{ width: `calc(${cols}ch + 1.5rem + 2px)` }}
             dangerouslySetInnerHTML={{ __html: html }}
           />
         )}
