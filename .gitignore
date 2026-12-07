@@ -4,3 +4,7 @@ web/dist/
 *.log
 .env
 .DS_Store
+
+# Local working documents — kept on disk, never published.
+PLAN.md
+AGENTS.md

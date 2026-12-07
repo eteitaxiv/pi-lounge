@@ -4,6 +4,28 @@
   "private": true,
   "description": "Chat-first web UI for the pi agent — a personal assistant surface, not a coding IDE.",
   "license": "MIT",
+  "author": "Muratcan Şimşek",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/eteitaxiv/pi-lounge.git"
+  },
+  "homepage": "https://github.com/eteitaxiv/pi-lounge#readme",
+  "bugs": {
+    "url": "https://github.com/eteitaxiv/pi-lounge/issues"
+  },
+  "keywords": [
+    "pi",
+    "pi-package",
+    "ai-assistant",
+    "chat",
+    "pwa",
+    "knowledge",
+    "mnemosyne",
+    "scheduler"
+  ],
+  "engines": {
+    "node": ">=22.13.0"
+  },
   "type": "module",
   "workspaces": [
     "server",

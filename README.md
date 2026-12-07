@@ -1,70 +1,279 @@
 # Pi Lounge
 
-A chat-first web UI for [pi](https://github.com/earendil-works/pi) — built for
-using pi as a **personal assistant and companion harness**, not a coding IDE.
-"ChatGPT's living room, powered by your pi."
+**A chat-first web surface for [pi](https://pi.dev) as a personal assistant — not a coding IDE.**
 
-- **Server-owned sessions.** Each live chat is a `pi --mode rpc` child. Close
-  the browser and the agent keeps working; reconnect (desktop or phone) and
-  the live chat — including a turn still streaming — is restored.
+Pi Lounge turns a pi harness into a quiet, warm room: chats, a curated
+knowledge base, long-term memory, scheduled agent runs, and the system prompt
+itself — all in one installable web app. It is built for people who use pi as
+a companion and life/work assistant, where the human reads prose and the
+agent writes the code.
+
+> ChatGPT's living room, powered by your pi.
+
+![Pi Lounge — home](docs/screenshots/home.png)
+
+## Why
+
+Most pi web UIs are built for developers: terminals, diffs, worktrees, agent
+tabs. Pi Lounge is built for the other use of pi — the personal assistant
+harness. If a feature only makes sense to a programmer staring at a repo, it
+does not ship. What ships instead:
+
+- **Server-owned conversations.** Every live chat is a real `pi --mode rpc`
+  child process. Close the browser, the agent keeps working; reopen on your
+  phone and the live chat — including a turn still streaming — is restored.
 - **Answer-first rendering.** The final assistant text is always the expanded
-  answer; thinking and tool activity collapse into friendly pills
-  (💾 memory, 📚 knowledge, 📜 mevzuat, 🔎 search…).
-- **Knowledge Studio.** Browse, search, read and edit `~/.agents/knowledge`
-  with word-budget bars, live preview, and the same hard 1000-word guard the
-  agent's own tools enforce.
-- **Schedules.** pi-scheduler's headless runs (digests, watches) as a
-  first-class view: cadence, next/last run, run-now, pause/resume, live
-  journal logs, jump to the run's session.
-- **Full-text search** across every conversation (⌘K), session tree with
-  fork-from-here, context/cost meter, auto-titles, markdown + standalone
-  HTML export. Chats are pinnable; New Chat is instant into your default
-  workspace (small folder button for elsewhere); navigation sits at the
-  bottom of the sidebar.
-- **Mini file manager** in the right shelf: upload (button or drop), new
-  folder, drag files into folders, rename, move, delete, download,
-  drag-to-attach. Mutations stay inside your home folder and refuse
-  credential/state directories.
-- **Mnemosyne browser.** Stats, semantic recall, text filter across
-  working/episodic/legacy tiers, copy, forget, and consolidation — reads
-  the SQLite store directly, delegates recall/delete to the CLI so its
-  indexes stay authoritative.
-- **Settings page** for appearance, chat display (keep working notes /
-  thinking / tool calls open), default workspace, and the active chat's
-  model, thinking, steering, auto-compaction and stats. Question dialogs
-  are a non-blocking side panel with clean option rows, real multi-select
-  checkboxes and monospace previews; they retire on answer, and tool-result
-  images render inline.
-- **PWA from day one.** Installable, safe-area aware, mobile-first; a phone
-  never opens into a full-screen sidebar overlay.
-- **No auth, by design.** Private-network product (loopback or tailnet).
-  Never expose it to the public internet.
+  answer. Thinking and tool activity collapse into friendly pills
+  (💾 memory, 📚 knowledge, 📜 mevzuat, 🔎 search…), with optional
+  "always open" preferences.
+- **Knowledge Studio.** Browse, search, read, and edit the curated Markdown
+  knowledge base with word-budget bars, live preview, and the same hard
+  1000-word guard the agent's own tools enforce.
+- **Mnemosyne browser.** Stats, semantic recall, text filtering across
+  working/episodic/legacy tiers, copy, forget, and consolidation.
+- **Schedules.** pi-scheduler's headless runs as a first-class view:
+  cadence, next/last run, run-now, pause/resume, live journal logs, and a
+  jump to the run's session.
+- **System editor.** Edit `SYSTEM.md` and the `pi-ete-variables` profile with
+  validation, placeholder chips, and a substituted preview.
+- **A real settings page.** Appearance, chat-display preferences, default
+  workspace, and per-chat model, thinking, steering, auto-compaction, and
+  token/cost stats.
+- **A mini file manager.** Upload, new folder, drag files into folders,
+  rename, move, delete, download, drag-to-attach — a bookshelf, never a
+  cockpit.
+- **Mobile-first PWA.** Installable on iOS and Android, safe-area aware,
+  sidebars that never ambush you on a phone.
+- **No telemetry. No accounts. No cloud.** Your pi, your files, your network.
 
-## Run
+## Screenshots
 
-```bash
-npm install
-npm run build        # builds the web frontend
-npm start            # serves app + API
-npm test             # 35 unit tests
+| Chat | Knowledge Studio |
+| --- | --- |
+| ![Chat](docs/screenshots/chat.png) | ![Knowledge](docs/screenshots/knowledge.png) |
+| **Memory** | **Schedules** |
+| ![Memory](docs/screenshots/memory.png) | ![Schedules](docs/screenshots/schedules.png) |
+| **System editor** | **Settings** |
+| ![System](docs/screenshots/system.png) | ![Settings](docs/screenshots/settings.png) |
+
+<p align="center"><img src="docs/screenshots/mobile.png" width="320" alt="Pi Lounge on a phone" /></p>
+
+## Architecture
+
+Pi Lounge is a standalone Node server plus a static React SPA. It does not
+embed pi; it supervises real pi processes.
+
+```
+┌────────────┐   HTTP + WebSocket   ┌───────────────────┐   JSONL RPC   ┌──────────────┐
+│  Browser   │ ◄──────────────────► │ Pi Lounge server  │ ◄───────────► │ pi --mode rpc│
+│  (PWA)     │                      │ (Fastify + ws)    │  stdin/stdout │ child, chat 1│
+└────────────┘                      │                   │ ◄───────────► ├──────────────┤
+                                    │ session scanner   │               │ pi --mode rpc│
+                                    │ knowledge store   │ ◄───────────► │ child, chat N│
+                                    │ memory browser    │               └──────────────┘
+                                    │ scheduler bridge  │
+                                    └───────────────────┘
 ```
 
-Environment: `LOUNGE_HOST` (default `127.0.0.1`), `LOUNGE_PORT`
-(default `3000`), `PI_BIN` (default `pi`), `LOUNGE_DEFAULT_WORKSPACE`
-(default `~/Workspace`), `KNOWLEDGE_DIR` (default `~/.agents/knowledge`),
-`PI_SCHEDULER_STORE` (default `~/.pi/agent/schedules`).
+- **One `pi --mode rpc` child per live chat**, spawned in the chat's
+  workspace. Because they are real pi processes, they load your full
+  extension suite — knowledge, memory, scheduler, adaptive reasoning,
+  variables, OCR, web, and everything else.
+- **pi's files are the only truth.** Sessions live in
+  `~/.pi/agent/sessions/` (JSONL v3, a `parentId` tree). Knowledge lives in
+  `~/.agents/knowledge/`. Lounge keeps at most a small sidecar for UI-only
+  state (default workspace, pins, display preferences).
+- **Protocol invariants:** stdout is split on LF bytes only (never
+  `readline`, which also splits on U+2028/U+2029); commands correlate by
+  `id`; a successful `prompt` response means *accepted*, not *done* —
+  completion is `agent_settled`; stderr is never parsed as protocol.
+- **Reconnect is a first-class path.** The server replays full chat state,
+  including an in-flight turn, so a phone can pick up what a desktop
+  started.
 
-## Layout
+## The extensions that power it
 
-- `PLAN.md` — product & architecture plan (kept current)
-- `AGENTS.md` — working conventions (kept current)
-- `server/` — Node + TypeScript: RPC child manager, WebSocket, session
-  scanner/search, knowledge store, schedules store, static assets
-- `web/` — Vite + React + Tailwind: the Lounge design system, chat surface,
-  Knowledge Studio, Schedules view
+Pi Lounge is deliberately thin. The intelligence lives in pi and its
+extensions. These four are the ones Lounge gives a dedicated surface to;
+they are published independently from
+[eteitaxiv/pi-extensions](https://github.com/eteitaxiv/pi-extensions).
 
-## Design
+### pi-ete-knowledge — the Knowledge Studio
 
-Neutral charcoal canvas, one warm amber accent, self-hosted variable fonts
-(Inter / Newsreader / JetBrains Mono), a single hand-rolled stroke icon
-family, and a soft paper light theme. Quiet luxury, not IDE chrome.
+[Package](https://github.com/eteitaxiv/pi-extensions/tree/main/packages/pi-ete-knowledge)
+· `pi install npm:pi-ete-knowledge`
+
+A curated, tree-first Markdown knowledge base with selective reads and
+atomic edits. Files start with a `#` title, live at most four levels deep,
+and are hard-capped at 1000 words so the tree stays legible in a system
+prompt.
+
+Lounge's **Knowledge** view is a full Studio for that same directory:
+tree with word-budget bars, full-text search, a rendered reading view, and
+an editor with live preview, title-from-heading, path validation, and the
+same hard cap. Edits are plain file writes — the next turn in any live chat
+sees them.
+
+### pi-ete-mnemosyne — the Memory browser
+
+[Package](https://github.com/eteitaxiv/pi-extensions/tree/main/packages/pi-ete-mnemosyne)
+· `pi install npm:pi-ete-mnemosyne`
+
+Persistent, local-first memory through the
+[Mnemosyne](https://github.com/mnemosyne-oss/mnemosyne) CLI: semantic
+recall, working/episodic tiers, consolidation, and a SQLite store that never
+leaves your machine.
+
+Lounge's **Memory** view shows stats, runs semantic **Recall** through the
+CLI's JSON output, filters the SQLite store directly (working,
+episodic, and legacy tiers), copies memories, and forgets them through the
+CLI so its indexes and authorization stay authoritative. A Sleep button
+runs consolidation.
+
+### pi-ete-scheduler — the Schedules surface
+
+[Package](https://github.com/eteitaxiv/pi-extensions/tree/main/packages/pi-ete-scheduler)
+· `pi install npm:pi-ete-scheduler`
+
+Scheduled headless pi agents over systemd user timers: create, update,
+pause, resume, trigger, and read logs conversationally. Schedules are plain
+JSON plus ordinary systemd units.
+
+Lounge's **Schedules** view reads that same store and those same units:
+cadence, next/last run with result, run-now, pause/resume, a live journal
+view, and "open the run's session" (the newest session in the schedule's
+working directory).
+
+### pi-ete-adaptive-reasoning — thinking that fits the prompt
+
+[Package](https://github.com/eteitaxiv/pi-extensions/tree/main/packages/pi-ete-adaptive-reasoning)
+· `pi install npm:pi-ete-adaptive-reasoning`
+
+Chooses pi's thinking level per prompt with a configurable decision model,
+so a casual question does not burn a high-reasoning budget and a hard one
+does not get shortchanged.
+
+Lounge surfaces its decisions as a quiet status line in the chat header
+(not transcript noise), and its per-chat thinking controls let you override
+the level whenever you want.
+
+### pi-ete-variables — the System editor
+
+[Package](https://github.com/eteitaxiv/pi-extensions/tree/main/packages/pi-ete-variables)
+· `pi install npm:pi-ete-variables`
+
+Static profile and optional clock variables for system-prompt templates:
+`{{USER_NAME}}`-style placeholders in `SYSTEM.md`, `APPEND_SYSTEM.md`, and
+extension prompt sections, with unknown placeholders left untouched.
+
+Lounge's **System** view edits `SYSTEM.md` and `variables.json` with the
+extension's exact validation rules, shows which placeholders are defined or
+missing, and previews the substituted prompt — using saved or in-editor
+variables.
+
+### Also plays well with
+
+| Extension | What it adds |
+| --- | --- |
+| `pi-ete-ocr` | Local Tika extraction + Mistral OCR with quality routing |
+| `pi-ete-web` | Rendered browsing (Kitesurf) and cited research (Delphi) |
+| `pi-ete-time-and-weather` | On-demand clock/weather without a volatile prompt prefix |
+| `pi-ete-imagerouter` | Image generation/editing with capability preflight |
+| `pi-ete-specialists` | File-driven specialist subagents |
+| `pi-ete-sampler-enforcer` | Temperature/top-p enforcement on supported payloads |
+
+Install any of them with `pi install npm:<package>`; Lounge's children
+inherit them automatically.
+
+## Requirements
+
+- **Node.js 22.13+ or 24+** (the Memory browser uses the built-in
+  `node:sqlite`; everything else runs on Node 22.6+)
+- **pi** installed and on `PATH` (or set `PI_BIN`)
+- Optional but recommended: the extensions above
+- Linux with systemd user services for the Schedules view (other platforms
+  can still use chats, knowledge, memory, and the system editor)
+
+## Install & run
+
+```bash
+git clone https://github.com/eteitaxiv/pi-lounge.git
+cd pi-lounge
+npm install
+npm run build     # builds the web app
+npm start         # serves app + API on 127.0.0.1:3000
+```
+
+Open `http://127.0.0.1:3000`. For a private-network deployment, bind a
+tailnet address and put it behind your reverse proxy of choice.
+
+### Configuration
+
+| Variable | Default | Purpose |
+| --- | --- | --- |
+| `LOUNGE_HOST` | `127.0.0.1` | Bind address. Never bind a public interface. |
+| `LOUNGE_PORT` | `3000` | HTTP/WebSocket port |
+| `PI_BIN` | `pi` | Path to the pi executable |
+| `LOUNGE_DEFAULT_WORKSPACE` | `~/Workspace` | Where New Chat starts |
+| `LOUNGE_SETTINGS` | `~/.pi/agent/lounge-settings.json` | UI-only sidecar (workspace, pins, prefs) |
+| `PI_CODING_AGENT_DIR` | `~/.pi/agent` | pi agent dir (sessions, SYSTEM.md, variables) |
+| `KNOWLEDGE_DIR` | `~/.agents/knowledge` | Knowledge base root |
+| `PI_SCHEDULER_STORE` | `~/.pi/agent/schedules` | Scheduler JSON store |
+| `MNEMOSYNE_DATA_DIR` | `~/.mnemosyne/data` | Mnemosyne SQLite directory |
+| `MNEMOSYNE_CLI` | `mnemosyne` | Mnemosyne executable |
+| `PI_VARIABLES_FILE` | `<agent-dir>/variables.json` | Variables profile |
+| `PI_VARIABLES_TIME` | unset | `1` enables clock variables |
+
+## Security model — read this
+
+**There is no authentication, by design.** Pi Lounge is a private-network
+product: loopback or tailnet, nothing else. Anyone who can reach the server
+can drive an agent with your privileges, read your sessions, edit your
+knowledge, and browse your memory. Bind `127.0.0.1` or a tailnet address;
+never expose it to the public internet. If you need wider access, put
+authentication in front (reverse-proxy basic auth, Tailscale Serve, etc.)
+rather than adding it to Lounge.
+
+File mutations are confined to your home directory and refuse
+credential/state directories (`.ssh`, `.gnupg`, `.pi`, `.agents`,
+`.config`, `.local`, …).
+
+## Development
+
+```bash
+npm test          # 35 unit tests (framing, parsing, search, knowledge,
+                  # fs safety, settings, extension-dialog parsing)
+npm run build     # production web build
+npm run dev       # server with --watch
+npm run dev:web   # Vite dev server with API/WS proxy
+```
+
+Layout:
+
+```
+server/   Node + TypeScript: RPC child manager, WebSocket, session scanner,
+          knowledge store, memory browser, scheduler bridge, system editor
+web/      Vite + React + Tailwind: chat surface, Knowledge Studio, Memory,
+          Schedules, System, Settings
+docs/     Screenshots
+```
+
+Working conventions live in `AGENTS.md` (kept local); the product and
+architecture plan lives in `PLAN.md` (also local).
+
+## Roadmap
+
+Done: chat surface, PWA, reconnect, Knowledge Studio, Mnemosyne browser,
+Schedules, System editor, Settings, search, pins, mini file manager.
+
+Someday, maybe: voice (local STT/TTS), OpenUI-style interactive cards,
+household multi-user, npm publishing with a `/lounge` companion extension,
+and a shared `pi-knowledge-core` package when the validation rules next
+change.
+
+Non-goals, forever: terminal panes, git/diff UI, worktrees, agent-tab
+strips, code sandboxes, cloud relays, telemetry of any kind.
+
+## License
+
+MIT © 2026 Muratcan Şimşek. See [LICENSE](LICENSE).
