@@ -23,7 +23,8 @@ export class SessionScanner {
   private root: string;
 
   constructor(root?: string) {
-    this.root = root ?? join(homedir(), ".pi/agent/sessions");
+    const agentDir = process.env.PI_CODING_AGENT_DIR ?? join(homedir(), ".pi", "agent");
+    this.root = root ?? join(agentDir, "sessions");
   }
 
   get rootDir(): string {

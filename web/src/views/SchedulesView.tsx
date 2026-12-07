@@ -3,6 +3,7 @@ import type { ScheduleSummary } from "../../../server/src/shared/protocol.ts";
 import { fetchScheduleLogs, fetchScheduleSession, fetchSchedules, scheduleAction } from "../api.ts";
 import { fetchSession } from "../api.ts";
 import { useLounge } from "../store.ts";
+import { tildePath } from "../paths.ts";
 import {
   IconArrowUpRight,
   IconClock,
@@ -100,7 +101,7 @@ export function SchedulesView() {
                     <span className="font-mono">{s.cron ?? s.calendar}</span>
                     {s.model && <span>{s.model}</span>}
                     {s.thinking && <span>thinking {s.thinking}</span>}
-                    <span className="truncate">{s.cwd.replace("/home/gerge", "~")}</span>
+                    <span className="truncate">{tildePath(s.cwd)}</span>
                   </div>
                   <div className="mt-2.5 grid gap-2 text-[12px] sm:grid-cols-2">
                     <div className="rounded-xl border border-edge bg-surface px-3 py-2">

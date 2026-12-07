@@ -126,6 +126,29 @@ export interface SessionSummary {
   pinned: boolean;
 }
 
+export interface SystemFile {
+  path: string;
+  content: string;
+  exists: boolean;
+}
+
+export interface VariablesFile {
+  path: string;
+  content: string;
+  values: Record<string, string>;
+  error: string | null;
+}
+
+export interface ClockInfo {
+  enabled: boolean;
+  values: Record<string, string>;
+}
+
+export interface PlaceholderUse {
+  key: string;
+  defined: boolean;
+}
+
 export interface MemoryItem {
   id: string;
   content: string;

@@ -51,7 +51,9 @@ export function Header() {
           ? "Settings"
           : appView === "memory"
             ? "Memory"
-            : (view?.title ?? view?.sessionName ?? history?.summary.title ?? "New chat");
+            : appView === "system"
+              ? "System"
+              : (view?.title ?? view?.sessionName ?? history?.summary.title ?? "New chat");
   const running = view?.running ?? false;
 
   return (

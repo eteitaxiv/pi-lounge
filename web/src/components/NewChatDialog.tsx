@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { useLounge } from "../store.ts";
+import { tildePath } from "../paths.ts";
 import { startNewChat } from "../ws.ts";
 import { IconCheck, IconFolder, IconX } from "./icons.tsx";
 
@@ -91,7 +92,7 @@ export function NewChatDialog({ onClose }: { onClose: () => void }) {
                     cwd === r ? "border-accent/50 bg-accent-soft text-accent" : "border-edge text-muted hover:text-ink"
                   }`}
                 >
-                  {r.replace("/home/gerge", "~")}
+                  {tildePath(r)}
                 </button>
               ))}
             </div>

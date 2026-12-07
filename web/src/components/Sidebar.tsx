@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import type { LiveChatSummary, SessionSummary } from "../../../server/src/shared/protocol.ts";
 import { useLounge } from "../store.ts";
 import { fetchSession } from "../api.ts";
+import { tildePath } from "../paths.ts";
 import { startNewChat, wsSend } from "../ws.ts";
 import { ChatRowMenu, type RowTarget } from "./ChatRowMenu.tsx";
 import {
@@ -18,6 +19,7 @@ import {
   IconPanelLeft,
   IconPin,
   IconPlus,
+  IconScroll,
   IconSearch,
   IconSettings,
   IconSun,
@@ -37,7 +39,7 @@ function groupLabel(mtime: number): string {
 }
 
 function WorkspaceTag({ cwd }: { cwd: string }) {
-  const short = cwd.replace("/home/gerge", "~");
+  const short = tildePath(cwd);
   if (short === "~/Workspace") return null;
   return <span className="ml-auto shrink-0 truncate pl-2 text-[10.5px] text-faint">{short}</span>;
 }
@@ -47,6 +49,7 @@ const VIEWS = [
   { id: "knowledge", label: "Knowledge", icon: IconBook },
   { id: "memory", label: "Memory", icon: IconDatabase },
   { id: "schedules", label: "Schedules", icon: IconClock },
+  { id: "system", label: "System", icon: IconScroll },
 ] as const;
 
 export function Sidebar() {
@@ -300,7 +303,7 @@ export function Sidebar() {
       )}
 
       {/* bottom navigation — out of the way, out of mind */}
-      <div className="grid shrink-0 grid-cols-4 gap-1 border-t border-edge p-2">
+      <div className="grid shrink-0 grid-cols-5 gap-1 border-t border-edge p-2">
         {VIEWS.map((v) => {
           const active = appView === v.id;
           const Icon = v.icon;

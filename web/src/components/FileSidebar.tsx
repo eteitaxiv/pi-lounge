@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import type { FsEntry } from "../api.ts";
 import { fetchDir, fileUrl, fsDelete, fsMkdir, fsMove, fsUpload } from "../api.ts";
 import { useLounge } from "../store.ts";
+import { tildePath } from "../paths.ts";
 import { Markdown } from "./Markdown.tsx";
 import { ConfirmDialog, PromptDialog } from "./Dialog.tsx";
 import {
@@ -161,7 +162,7 @@ export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path:
           <IconHome size={15} />
         </button>
         <span className="min-w-0 flex-1 truncate px-1 text-[12px] text-muted" title={dir ?? ""}>
-          {(dir ?? "workspace").replace("/home/gerge", "~")}
+          {dir ? tildePath(dir) : "workspace"}
         </span>
         <button onClick={() => setDialog({ kind: "mkdir" })} className="icon-btn h-8 w-8" title="new folder">
           <IconPlus size={15} />

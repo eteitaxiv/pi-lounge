@@ -112,6 +112,15 @@ export function SettingsView() {
             </div>
           </Card>
 
+          <Card title="System prompt" description="Edit SYSTEM.md and the pi-ete-variables profile — the prompt your assistant wakes up with.">
+            <button
+              onClick={() => setAppView("system")}
+              className="rounded-xl border border-edge bg-surface px-4 py-2 text-[13px] font-medium text-muted transition-colors hover:border-edge-strong hover:text-ink"
+            >
+              Open System editor →
+            </button>
+          </Card>
+
           <Card
             title="Active chat"
             description={view ? "Model and behavior for the conversation you have open." : "Open a chat to change its model and behavior."}

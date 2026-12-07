@@ -14,6 +14,7 @@ import { KnowledgeView } from "./views/KnowledgeView.tsx";
 import { SchedulesView } from "./views/SchedulesView.tsx";
 import { SettingsView } from "./views/SettingsView.tsx";
 import { MemoryView } from "./views/MemoryView.tsx";
+import { SystemView } from "./views/SystemView.tsx";
 import { IconBook, IconChat, IconClock, IconLogo, IconPlus } from "./components/icons.tsx";
 
 function useIsMobile() {
@@ -51,7 +52,7 @@ function EmptyState() {
           <IconLogo size={26} strokeWidth={1.8} />
         </div>
         <h2 className="font-display text-[34px] font-medium leading-tight tracking-[-0.015em] text-ink sm:text-[40px]">
-          {greeting()}, Muratcan.
+          {greeting()}.
         </h2>
         <p className="mx-auto mt-2 max-w-md text-[14px] leading-relaxed text-muted">
           Your assistant is here — chats, memory, knowledge and schedules, all in one quiet room.
@@ -240,6 +241,8 @@ export default function App() {
           <SettingsView />
         ) : appView === "memory" ? (
           <MemoryView />
+        ) : appView === "system" ? (
+          <SystemView />
         ) : view ? (
           <>
             <ScrollArea scrollKey={scrollKey}>

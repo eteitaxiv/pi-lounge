@@ -1,14 +1,18 @@
 import type {
+  ClockInfo,
   KnowledgeSearchHit,
   KnowledgeTree,
   MemoryItem,
   MemoryStats,
+  PlaceholderUse,
   RecallHit,
   ScheduleSummary,
   SearchHit,
   SessionSummary,
+  SystemFile,
   TreeNode,
   UiMessage,
+  VariablesFile,
 } from "../../server/src/shared/protocol.ts";
 import type { HistoricalView } from "./store.ts";
 
@@ -126,6 +130,51 @@ export async function fetchScheduleSession(id: string): Promise<string | null> {
     await fetch(`/api/schedules/${encodeURIComponent(id)}/session`),
   );
   return data.file;
+}
+
+// ---- SYSTEM.md + pi-ete-variables ----
+export async function fetchSystem(): Promise<{
+  system: SystemFile;
+  variables: VariablesFile;
+  clock: ClockInfo;
+  placeholders: PlaceholderUse[];
+}> {
+  return json(await fetch("/api/system"));
+}
+
+export async function saveSystem(content: string): Promise<SystemFile> {
+  const data = await json<{ system: SystemFile }>(
+    await fetch("/api/system", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ content }),
+    }),
+  );
+  return data.system;
+}
+
+export async function saveVariables(content: string): Promise<VariablesFile> {
+  const data = await json<{ variables: VariablesFile }>(
+    await fetch("/api/system/variables", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ content }),
+    }),
+  );
+  return data.variables;
+}
+
+export async function previewSystem(
+  content: string,
+  variables?: string,
+): Promise<{ output: string; missing: string[]; placeholders: PlaceholderUse[] }> {
+  return json(
+    await fetch("/api/system/preview", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ content, ...(variables !== undefined ? { variables } : {}) }),
+    }),
+  );
 }
 
 // ---- Mnemosyne browser ----

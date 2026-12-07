@@ -4,6 +4,7 @@ import { fetchMemoryStats, fetchRecentMemories, forgetMemory, recallMemories, sl
 import { ConfirmDialog } from "../components/Dialog.tsx";
 import { IconDatabase, IconRefresh, IconSearch, IconTrash, IconX } from "../components/icons.tsx";
 import { useLounge } from "../store.ts";
+import { tildePath } from "../paths.ts";
 
 const TIERS = ["all", "working", "episodic", "legacy"] as const;
 type Tier = (typeof TIERS)[number];
@@ -205,7 +206,7 @@ export function MemoryView() {
                 {t}
               </button>
             ))}
-            {stats && <span className="ml-auto truncate text-[10.5px] text-faint" title={stats.dbPath}>{stats.dbPath.replace("/home/gerge", "~")}</span>}
+            {stats && <span className="ml-auto truncate text-[10.5px] text-faint" title={stats.dbPath}>{tildePath(stats.dbPath)}</span>}
           </div>
         </div>
 

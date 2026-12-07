@@ -8,6 +8,15 @@ import { getSettings, isPinned, updateSettings } from "./settings.ts";
 import { deletePath, makeDir, movePath, uploadFile } from "./fs/ops.ts";
 import { forgetMemory, memoryStats, recallMemories, recentMemories, sleepMemory } from "./memory/store.ts";
 import {
+  clockInfo,
+  placeholderUse,
+  previewSystem,
+  readSystem,
+  readVariables,
+  writeSystem,
+  writeVariables,
+} from "./system/store.ts";
+import {
   defaultRoot as knowledgeRoot,
   tree as knowledgeTree,
   searchFiles as knowledgeSearch,
@@ -212,6 +221,43 @@ export function registerRoutes(app: FastifyInstance, scanner: SessionScanner, ma
       return await uploadFile(body.dir, body.name, body.data);
     } catch (err) {
       return fsErr(reply, err);
+    }
+  });
+
+  // --- SYSTEM.md + pi-ete-variables ---
+  app.get("/api/system", async () => {
+    const [system, variables] = await Promise.all([readSystem(), readVariables()]);
+    return {
+      system,
+      variables,
+      clock: clockInfo(),
+      placeholders: placeholderUse(system.content, variables.values),
+    };
+  });
+
+  app.put("/api/system", async (req, reply) => {
+    const content = (req.body as any)?.content;
+    if (typeof content !== "string") return reply.code(400).send({ error: "content required" });
+    return { system: await writeSystem(content) };
+  });
+
+  app.put("/api/system/variables", async (req, reply) => {
+    const content = (req.body as any)?.content;
+    if (typeof content !== "string") return reply.code(400).send({ error: "content required" });
+    try {
+      return { variables: await writeVariables(content) };
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post("/api/system/preview", async (req, reply) => {
+    const body = req.body as any;
+    if (typeof body?.content !== "string") return reply.code(400).send({ error: "content required" });
+    try {
+      return await previewSystem(body.content, typeof body.variables === "string" ? body.variables : undefined);
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 
