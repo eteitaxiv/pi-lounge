@@ -5,11 +5,12 @@ import { IconCheck, IconMoon, IconSettings, IconSun, IconX } from "../components
 
 /** Settings — a real page, not a transparent popover. */
 export function SettingsView() {
-  const { theme, setTheme, prefs, setPref, defaultWorkspace, saveWorkspace, activeChatId, views, modelsPayload, thinkingLevelsPayload, toast, setAppView } =
+  const { theme, setTheme, prefs, setPref, defaultWorkspace, saveWorkspace, activeChatId, liveChats, views, modelsPayload, thinkingLevelsPayload, toast, setAppView } =
     useLounge();
   const [ws, setWs] = useState(defaultWorkspace ?? "");
   const [wsSaved, setWsSaved] = useState(false);
-  const view = activeChatId ? views[activeChatId] : null;
+  const isLive = !!activeChatId && liveChats.some((c) => c.chatId === activeChatId);
+  const view = isLive && activeChatId ? (views[activeChatId] ?? null) : null;
 
   useEffect(() => {
     setWs(defaultWorkspace ?? "");
@@ -24,11 +25,11 @@ export function SettingsView() {
   }, [setAppView]);
 
   useEffect(() => {
-    if (!activeChatId) return;
+    if (!activeChatId || !isLive) return;
     wsSend({ t: "models", chatId: activeChatId });
     wsSend({ t: "thinking_levels", chatId: activeChatId });
     wsSend({ t: "stats", chatId: activeChatId });
-  }, [activeChatId]);
+  }, [activeChatId, isLive]);
 
   const models = modelsPayload?.chatId === activeChatId ? modelsPayload.models : null;
   const levels = thinkingLevelsPayload?.chatId === activeChatId ? thinkingLevelsPayload.levels : null;

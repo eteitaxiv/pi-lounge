@@ -218,6 +218,7 @@ export type ServerMessage =
   | { t: "chat:update"; chatId: string } & ChatUpdate
   | { t: "chat:ui"; chatId: string; request: ExtensionUiRequest }
   | { t: "chat:ended"; chatId: string; reason: string }
+  | { t: "chat:missing"; chatId: string }
   | { t: "models"; chatId: string; models: any[] }
   | { t: "thinking_levels"; chatId: string; levels: string[] }
   | { t: "tree"; chatId: string; tree: TreeNode[]; leafId: string | null }

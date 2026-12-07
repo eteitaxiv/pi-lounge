@@ -20,6 +20,7 @@ import {
   IconSearch,
   IconSettings,
   IconSun,
+  IconX,
 } from "./icons.tsx";
 
 function groupLabel(mtime: number): string {
@@ -225,7 +226,24 @@ export function Sidebar() {
                   }}
                   onMenu={(e) => openMenu(e, { kind: "live", chat: c })}
                   leading={
-                    <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${c.running ? "bg-accent dot-pulse" : "bg-sage"}`} />
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        wsSend({ t: "close", chatId: c.chatId });
+                      }}
+                      className="relative flex h-4 w-4 shrink-0 items-center justify-center"
+                      title="close live chat"
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 rounded-full transition-opacity group-hover:opacity-0 ${
+                          c.running ? "bg-accent dot-pulse" : "bg-sage"
+                        }`}
+                      />
+                      <IconX
+                        size={11}
+                        className="absolute text-faint opacity-0 transition-opacity group-hover:opacity-100 hover:text-rose"
+                      />
+                    </button>
                   }
                   title={c.title ?? "New chat"}
                 />

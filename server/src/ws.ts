@@ -39,7 +39,7 @@ export function registerWs(app: FastifyInstance, manager: ChatManager) {
           case "open": {
             const view = manager.snapshot(msg.chatId);
             if (view) send({ t: "chat:state", view });
-            else send({ t: "error", message: "chat not found" });
+            else send({ t: "chat:missing", chatId: msg.chatId });
             break;
           }
           case "new": {

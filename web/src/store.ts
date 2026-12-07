@@ -308,6 +308,17 @@ export const useLounge = create<LoungeState>((set, get) => ({
         });
         break;
       }
+      case "chat:missing": {
+        // Stale id (server restarted, chat closed elsewhere) — drop it
+        // silently instead of toasting "chat not found".
+        const views = { ...state.views };
+        delete views[msg.chatId];
+        set({ views, ...(state.activeChatId === msg.chatId ? { activeChatId: null } : {}) });
+        try {
+          if (localStorage.getItem("lounge.lastChat") === msg.chatId) localStorage.removeItem("lounge.lastChat");
+        } catch {}
+        break;
+      }
       case "chat:ended": {
         const views = { ...state.views };
         delete views[msg.chatId];

@@ -381,6 +381,9 @@ export class ChatManager {
     const c = this.chats.get(chatId);
     if (!c) return;
     this.chats.delete(chatId);
+    // Tell clients the chat is gone — otherwise the pane keeps a ghost
+    // composer for a chat that no longer exists.
+    this.emitEnded(chatId, "Chat closed");
     this.emitListChanged();
     await c.child.shutdown();
   }

@@ -38,8 +38,9 @@ function ContextMeter({ stats }: { stats: SessionStats }) {
 }
 
 export function Header() {
-  const { leftOpen, rightOpen, toggleLeft, toggleRight, activeChatId, views, history, appView, setAppView } = useLounge();
+  const { leftOpen, rightOpen, toggleLeft, toggleRight, activeChatId, liveChats, views, history, appView, setAppView } = useLounge();
   const view = activeChatId ? views[activeChatId] : null;
+  const isLive = !!activeChatId && liveChats.some((c) => c.chatId === activeChatId);
 
   const title =
     appView === "knowledge"
@@ -79,7 +80,7 @@ export function Header() {
           {view.thinkingLevel && view.thinkingLevel !== "off" ? ` · ${view.thinkingLevel}` : ""}
         </span>
       )}
-      {appView === "chats" && activeChatId && <ChatSettingsPopover chatId={activeChatId} />}
+      {appView === "chats" && isLive && activeChatId && <ChatSettingsPopover chatId={activeChatId} />}
       {(view || history) && appView === "chats" && <ChatMenu variant={view ? "live" : "history"} />}
       {appView === "settings" && (
         <button onClick={() => setAppView("chats")} className="icon-btn" title="close settings">
