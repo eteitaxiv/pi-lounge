@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { useLounge } from "../store.ts";
 import { wsSend } from "../ws.ts";
 import { IconCheck, IconMoon, IconSettings, IconSun, IconX } from "../components/icons.tsx";
+import { canInstall, isIos, isStandalone, onInstallChange, promptInstall } from "../pwa.ts";
 
 /** Settings — a real page, not a transparent popover. */
 export function SettingsView() {
@@ -9,6 +10,15 @@ export function SettingsView() {
     useLounge();
   const [ws, setWs] = useState(defaultWorkspace ?? "");
   const [wsSaved, setWsSaved] = useState(false);
+  const [installable, setInstallable] = useState(canInstall());
+  const [installed, setInstalled] = useState(isStandalone());
+
+  useEffect(() => {
+    return onInstallChange(() => {
+      setInstallable(canInstall());
+      setInstalled(isStandalone());
+    });
+  }, []);
   const isLive = !!activeChatId && liveChats.some((c) => c.chatId === activeChatId);
   const view = isLive && activeChatId ? (views[activeChatId] ?? null) : null;
 
@@ -69,6 +79,27 @@ export function SettingsView() {
               <Choice active={theme === "dark"} onClick={() => setTheme("dark")} icon={<IconMoon size={14} />} label="Dark" />
               <Choice active={theme === "light"} onClick={() => setTheme("light")} icon={<IconSun size={14} />} label="Light" />
             </div>
+          </Card>
+
+          <Card title="Install" description="Pi Lounge is a PWA — install it like a native app, with its own window and icon.">
+            {installed ? (
+              <div className="text-[12.5px] text-sage">Running as an installed app.</div>
+            ) : installable ? (
+              <button
+                onClick={() => void promptInstall()}
+                className="rounded-xl bg-accent px-4 py-2 text-[13px] font-semibold text-accent-ink"
+              >
+                Install Pi Lounge
+              </button>
+            ) : isIos() ? (
+              <div className="text-[12.5px] leading-relaxed text-muted">
+                On iPhone/iPad: tap <span className="text-ink">Share</span> → <span className="text-ink">Add to Home Screen</span>.
+              </div>
+            ) : (
+              <div className="text-[12.5px] leading-relaxed text-muted">
+                Use your browser's install icon in the address bar, or its menu → <span className="text-ink">Install Pi Lounge</span>.
+              </div>
+            )}
           </Card>
 
           <Card title="Chat display" description="How much of the assistant's working you see by default. You can still toggle any pill individually.">

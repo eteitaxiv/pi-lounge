@@ -1,13 +1,16 @@
 {
+  "id": "/",
   "name": "Pi Lounge",
   "short_name": "Lounge",
-  "description": "A chat-first surface for your pi agent.",
+  "description": "A chat-first surface for your pi agent — chats, knowledge, memory and schedules.",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
   "background_color": "#0b0c0f",
   "theme_color": "#0b0c0f",
+  "categories": ["productivity", "utilities"],
   "icons": [
     {
       "src": "/icons/icon-192.png",

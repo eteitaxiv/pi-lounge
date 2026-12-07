@@ -207,6 +207,14 @@ npm start         # serves app + API on 127.0.0.1:3000
 Open `http://127.0.0.1:3000`. For a private-network deployment, bind a
 tailnet address and put it behind your reverse proxy of choice.
 
+### Install it as an app
+
+Pi Lounge is a PWA. In Chromium-based browsers, use the install icon in the
+address bar (or **Settings → Install** inside Lounge). On iPhone/iPad, use
+**Share → Add to Home Screen**. Once installed it runs standalone with its
+own window, icon, and safe-area-aware layout; the service worker keeps the
+app shell installable while all data stays live from your server.
+
 ### Configuration
 
 | Variable | Default | Purpose |

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { initialTheme, useLounge } from "./store.ts";
 import { startNewChat, startWs, wsSend } from "./ws.ts";
+import { initPwa } from "./pwa.ts";
 import { fetchHealth } from "./api.ts";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { FileSidebar } from "./components/FileSidebar.tsx";
@@ -167,6 +168,7 @@ export default function App() {
 
   useEffect(() => {
     useLounge.getState().setTheme(initialTheme());
+    initPwa();
     startWs();
     void useLounge.getState().refreshSessions();
     void useLounge.getState().loadPrefs();

@@ -19,7 +19,6 @@ import {
   IconPanelLeft,
   IconPin,
   IconPlus,
-  IconScroll,
   IconSearch,
   IconSettings,
   IconSun,
@@ -49,7 +48,6 @@ const VIEWS = [
   { id: "knowledge", label: "Knowledge", icon: IconBook },
   { id: "memory", label: "Memory", icon: IconDatabase },
   { id: "schedules", label: "Schedules", icon: IconClock },
-  { id: "system", label: "System", icon: IconScroll },
 ] as const;
 
 export function Sidebar() {
@@ -303,7 +301,7 @@ export function Sidebar() {
       )}
 
       {/* bottom navigation — out of the way, out of mind */}
-      <div className="grid shrink-0 grid-cols-5 gap-1 border-t border-edge p-2">
+      <div className="grid shrink-0 grid-cols-4 gap-1 border-t border-edge p-2">
         {VIEWS.map((v) => {
           const active = appView === v.id;
           const Icon = v.icon;
