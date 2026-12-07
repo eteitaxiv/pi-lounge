@@ -2,15 +2,25 @@
 
 A chat-first web UI for [pi](https://github.com/earendil-works/pi) — built for
 using pi as a **personal assistant and companion harness**, not a coding IDE.
+"ChatGPT's living room, powered by your pi."
 
-- ChatGPT-style chat list, warm dark theme, mobile-first PWA.
-- Sessions are server-owned `pi --mode rpc` children: close the browser, the
-  agent keeps working; reconnect and the live chat (including a turn still
-  streaming) is restored.
-- pi's own files are the only source of truth: sessions live in
-  `~/.pi/agent/sessions/`, knowledge in `~/.agents/knowledge/`.
-- Answer-first rendering: the final assistant text is the answer; tool
-  activity collapses into friendly pills.
+- **Server-owned sessions.** Each live chat is a `pi --mode rpc` child. Close
+  the browser and the agent keeps working; reconnect (desktop or phone) and
+  the live chat — including a turn still streaming — is restored.
+- **Answer-first rendering.** The final assistant text is always the expanded
+  answer; thinking and tool activity collapse into friendly pills
+  (💾 memory, 📚 knowledge, 📜 mevzuat, 🔎 search…).
+- **Knowledge Studio.** Browse, search, read and edit `~/.agents/knowledge`
+  with word-budget bars, live preview, and the same hard 1000-word guard the
+  agent's own tools enforce.
+- **Schedules.** pi-scheduler's headless runs (digests, watches) as a
+  first-class view: cadence, next/last run, run-now, pause/resume, live
+  journal logs, jump to the run's session.
+- **Full-text search** across every conversation (⌘K), session tree with
+  fork-from-here, context/cost meter, auto-titles, markdown + standalone
+  HTML export, workspace file shelf with drag-to-attach.
+- **PWA from day one.** Installable, safe-area aware, mobile-first; a phone
+  never opens into a full-screen sidebar overlay.
 - **No auth, by design.** Private-network product (loopback or tailnet).
   Never expose it to the public internet.
 
@@ -19,17 +29,26 @@ using pi as a **personal assistant and companion harness**, not a coding IDE.
 ```bash
 npm install
 npm run build        # builds the web frontend
-npm start            # serves app + API (binds tailnet IP by default)
+npm start            # serves app + API
+npm test             # 24 unit tests
 ```
 
 Environment: `LOUNGE_HOST` (default `127.0.0.1`), `LOUNGE_PORT`
 (default `3000`), `PI_BIN` (default `pi`), `LOUNGE_DEFAULT_WORKSPACE`
-(default `~/Workspace`).
+(default `~/Workspace`), `KNOWLEDGE_DIR` (default `~/.agents/knowledge`),
+`PI_SCHEDULER_STORE` (default `~/.pi/agent/schedules`).
 
 ## Layout
 
-- `PLAN.md` — product & architecture plan
-- `AGENTS.md` — working conventions
-- `server/` — Node + TypeScript backend: RPC child manager, WebSocket,
-  session scanner, static assets
-- `web/` — Vite + React + Tailwind frontend
+- `PLAN.md` — product & architecture plan (kept current)
+- `AGENTS.md` — working conventions (kept current)
+- `server/` — Node + TypeScript: RPC child manager, WebSocket, session
+  scanner/search, knowledge store, schedules store, static assets
+- `web/` — Vite + React + Tailwind: the Lounge design system, chat surface,
+  Knowledge Studio, Schedules view
+
+## Design
+
+Neutral charcoal canvas, one warm amber accent, self-hosted variable fonts
+(Inter / Newsreader / JetBrains Mono), a single hand-rolled stroke icon
+family, and a soft paper light theme. Quiet luxury, not IDE chrome.

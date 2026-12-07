@@ -1,21 +1,41 @@
-import type { SessionSummary, UiMessage } from "../../server/src/shared/protocol.ts";
+import type {
+  KnowledgeSearchHit,
+  KnowledgeTree,
+  ScheduleSummary,
+  SearchHit,
+  SessionSummary,
+  TreeNode,
+  UiMessage,
+} from "../../server/src/shared/protocol.ts";
 import type { HistoricalView } from "./store.ts";
 
+async function json<T>(res: Response): Promise<T> {
+  if (!res.ok) {
+    const body = await res.json().catch(() => ({}));
+    throw new Error(body?.error ?? `request failed (${res.status})`);
+  }
+  return res.json();
+}
+
 export async function fetchSessions(): Promise<SessionSummary[]> {
-  const res = await fetch("/api/sessions");
-  const data = await res.json();
+  const data = await json<{ sessions: SessionSummary[] }>(await fetch("/api/sessions"));
   return data.sessions ?? [];
 }
 
 export async function fetchSession(file: string): Promise<HistoricalView> {
-  const res = await fetch(`/api/session?file=${encodeURIComponent(file)}`);
-  const data = await res.json();
-  return { summary: data.summary as SessionSummary, messages: data.messages as UiMessage[] };
+  const data = await json<{ summary: SessionSummary; messages: UiMessage[] }>(
+    await fetch(`/api/session?file=${encodeURIComponent(file)}`),
+  );
+  return { summary: data.summary, messages: data.messages };
+}
+
+export async function searchChats(q: string): Promise<SearchHit[]> {
+  const data = await json<{ hits: SearchHit[] }>(await fetch(`/api/search?q=${encodeURIComponent(q)}`));
+  return data.hits ?? [];
 }
 
 export async function fetchHealth(): Promise<{ ok: boolean; workspace: string }> {
-  const res = await fetch("/api/health");
-  return res.json();
+  return json(await fetch("/api/health"));
 }
 
 export interface FsEntry {
@@ -32,6 +52,77 @@ export async function fetchDir(path: string): Promise<{ path: string; items: FsE
   return res.json();
 }
 
-export function fileUrl(path: string): string {
-  return `/api/fs?path=${encodeURIComponent(path)}`;
+export function fileUrl(path: string, download = false): string {
+  return `/api/fs?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}`;
 }
+
+// ---- Knowledge Studio ----
+export async function fetchKnowledgeTree(): Promise<KnowledgeTree> {
+  return json(await fetch("/api/knowledge/tree"));
+}
+
+export async function fetchKnowledgeFile(
+  path: string,
+): Promise<{ rel: string; content: string; words: number; title: string | null }> {
+  return json(await fetch(`/api/knowledge/file?path=${encodeURIComponent(path)}`));
+}
+
+export async function searchKnowledge(q: string): Promise<{ hits: KnowledgeSearchHit[]; truncated: boolean }> {
+  return json(await fetch(`/api/knowledge/search?q=${encodeURIComponent(q)}`));
+}
+
+export async function saveKnowledgeFile(
+  path: string,
+  content: string,
+): Promise<{ rel: string; words: number; pct: number; warn: boolean; created: boolean }> {
+  return json(
+    await fetch("/api/knowledge/file", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path, content }),
+    }),
+  );
+}
+
+export async function moveKnowledgeFile(from: string, to: string): Promise<{ from: string; to: string }> {
+  return json(
+    await fetch("/api/knowledge/move", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ from, to }),
+    }),
+  );
+}
+
+export async function deleteKnowledgeFile(
+  path: string,
+  confirm = false,
+): Promise<{ deleted: string; files: number; wasDir: boolean }> {
+  return json(await fetch(`/api/knowledge/file?path=${encodeURIComponent(path)}&confirm=${confirm ? 1 : 0}`, { method: "DELETE" }));
+}
+
+// ---- Schedules ----
+export async function fetchSchedules(): Promise<ScheduleSummary[]> {
+  const data = await json<{ schedules: ScheduleSummary[] }>(await fetch("/api/schedules"));
+  return data.schedules ?? [];
+}
+
+export async function scheduleAction(id: string, action: "run" | "pause" | "resume"): Promise<void> {
+  await json(await fetch(`/api/schedules/${encodeURIComponent(id)}/${action}`, { method: "POST" }));
+}
+
+export async function fetchScheduleLogs(id: string, lines = 100): Promise<string> {
+  const data = await json<{ logs: string }>(
+    await fetch(`/api/schedules/${encodeURIComponent(id)}/logs?lines=${lines}`),
+  );
+  return data.logs;
+}
+
+export async function fetchScheduleSession(id: string): Promise<string | null> {
+  const data = await json<{ file: string | null }>(
+    await fetch(`/api/schedules/${encodeURIComponent(id)}/session`),
+  );
+  return data.file;
+}
+
+export type { TreeNode };

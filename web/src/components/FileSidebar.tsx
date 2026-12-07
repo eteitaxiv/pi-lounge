@@ -2,18 +2,13 @@ import { useEffect, useState } from "react";
 import type { FsEntry } from "../api.ts";
 import { fetchDir, fileUrl } from "../api.ts";
 import { Markdown } from "./Markdown.tsx";
+import { IconFile, IconFolder, IconHome, IconImage, IconX } from "./icons.tsx";
 
 /**
  * Right sidebar: the workspace as a bookshelf, not a cockpit.
- * Browse, preview, insert paths — no diffs, no git, ever.
+ * Browse, preview, drag paths into the composer — no diffs, no git, ever.
  */
-export function FileSidebar({
-  root,
-  onInsert,
-}: {
-  root: string;
-  onInsert: (path: string) => void;
-}) {
+export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path: string) => void }) {
   const [dir, setDir] = useState<string | null>(null);
   const [items, setItems] = useState<FsEntry[]>([]);
   const [preview, setPreview] = useState<{ name: string; path: string; kind: "md" | "image" | "text" } | null>(null);
@@ -44,24 +39,32 @@ export function FileSidebar({
     const ext = entry.name.split(".").pop()?.toLowerCase() ?? "";
     if (["md", "markdown"].includes(ext)) setPreview({ ...entry, kind: "md" });
     else if (["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"].includes(ext)) setPreview({ ...entry, kind: "image" });
-    else if (["txt", "json", "csv", "log", "yaml", "yml", "toml", "ts", "tsx", "js", "py", "sh", "html", "css"].includes(ext))
+    else if (
+      ["txt", "json", "csv", "log", "yaml", "yml", "toml", "ts", "tsx", "js", "py", "sh", "html", "css"].includes(ext)
+    )
       setPreview({ ...entry, kind: "text" });
     else setPreview(null);
   };
 
   return (
-    <div className="flex h-full flex-col">
-      <div className="flex h-9 shrink-0 items-center gap-2 border-b border-edge px-3 text-xs text-muted">
-        <button onClick={() => setDir(null)} className="flex h-6 w-6 shrink-0 items-center justify-center rounded hover:bg-surface2 hover:text-ink" title="home">
-          ⌂
+    <div className="flex h-full flex-col bg-elevated">
+      <div className="flex h-14 shrink-0 items-center gap-1.5 border-b border-edge px-3">
+        <button onClick={() => setDir(root)} className="icon-btn h-8 w-8" title="workspace root">
+          <IconHome size={15} />
         </button>
-        <span className="truncate" title={dir ?? ""}>
-          {dir ? dir.replace("/home/gerge", "~") : "workspace"}
+        <span className="min-w-0 flex-1 truncate text-[12px] text-muted" title={dir ?? ""}>
+          {(dir ?? "workspace").replace("/home/gerge", "~")}
         </span>
+        {preview && (
+          <button onClick={() => setPreview(null)} className="icon-btn h-8 w-8" title="close preview">
+            <IconX size={14} />
+          </button>
+        )}
       </div>
+
       {preview && (
-        <div className="flex h-8 shrink-0 items-center justify-between gap-2 border-b border-edge px-3">
-          <span className="truncate text-xs text-accent" title={preview.path}>
+        <div className="flex h-10 shrink-0 items-center gap-2 border-b border-edge bg-surface px-3">
+          <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-accent" title={preview.path}>
             {preview.name}
           </span>
           <button
@@ -69,46 +72,51 @@ export function FileSidebar({
               onInsert(preview.path);
               setPreview(null);
             }}
-            className="shrink-0 rounded-full border border-edge px-2 py-0.5 text-[11px] text-muted hover:border-accent/50 hover:text-ink"
+            className="chip h-[24px] shrink-0 text-[11px]"
           >
             insert path
           </button>
         </div>
       )}
-      {error && <div className="px-3 py-2 text-xs text-rose">{error}</div>}
-      <div className="min-h-0 flex-1 overflow-y-auto">
-        {preview && preview.kind === "image" && (
-          <div className="p-2">
-            <img src={fileUrl(preview.path)} alt={preview.name} className="w-full rounded-lg border border-edge" />
+
+      {error && <div className="px-3 py-2 text-[12px] text-rose">{error}</div>}
+      <div className="min-h-0 flex-1 overflow-y-auto py-1.5">
+        {preview?.kind === "image" && (
+          <div className="p-3">
+            <img src={fileUrl(preview.path)} alt={preview.name} className="w-full rounded-xl border border-edge" />
           </div>
         )}
-        {preview && preview.kind === "md" && <MdPreview path={preview.path} />}
-        {preview && preview.kind === "text" && <TextPreview path={preview.path} />}
+        {preview?.kind === "md" && <MdPreview path={preview.path} />}
+        {preview?.kind === "text" && <TextPreview path={preview.path} />}
         {!preview &&
           items.map((entry) => (
             <button
               key={entry.path}
+              draggable={!entry.dir}
+              onDragStart={(e) => e.dataTransfer.setData("text/plain", entry.path)}
               onClick={() => (entry.dir ? setDir(entry.path) : openFile(entry))}
               onDoubleClick={() => !entry.dir && onInsert(entry.path)}
-              className="flex h-8 w-full items-center gap-2 px-3 text-left text-[13px] text-muted transition-colors hover:bg-surface2 hover:text-ink"
+              className="flex h-8 w-full items-center gap-2.5 px-3 text-left text-[12.5px] text-muted transition-colors hover:bg-surface2 hover:text-ink"
+              title={entry.dir ? entry.path : `${entry.path} — drag to attach`}
             >
-              <span className="flex h-5 w-5 shrink-0 items-center justify-center text-xs">{entry.dir ? "📁" : fileEmoji(entry.name)}</span>
+              <span className="flex h-4 w-4 shrink-0 items-center justify-center text-faint">
+                {entry.dir ? <IconFolder size={14} /> : fileIcon(entry.name)}
+              </span>
               <span className="truncate">{entry.name}</span>
             </button>
           ))}
-        {!preview && items.length === 0 && !error && <div className="px-3 py-4 text-xs text-faint">empty folder</div>}
+        {!preview && items.length === 0 && !error && (
+          <div className="px-3 py-6 text-center text-[12px] text-faint">empty folder</div>
+        )}
       </div>
     </div>
   );
 }
 
-function fileEmoji(name: string): string {
+function fileIcon(name: string) {
   const ext = name.split(".").pop()?.toLowerCase() ?? "";
-  if (["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"].includes(ext)) return "🖼️";
-  if (ext === "pdf") return "📕";
-  if (["md", "markdown", "txt"].includes(ext)) return "📄";
-  if (["json", "yaml", "yml", "toml"].includes(ext)) return "⚙️";
-  return "📄";
+  if (["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"].includes(ext)) return <IconImage size={14} />;
+  return <IconFile size={14} />;
 }
 
 function MdPreview({ path }: { path: string }) {
@@ -123,9 +131,9 @@ function MdPreview({ path }: { path: string }) {
       cancelled = true;
     };
   }, [path]);
-  if (text === null) return <div className="px-3 py-3 text-xs text-faint">loading…</div>;
+  if (text === null) return <div className="px-3 py-3 text-[12px] text-faint">loading…</div>;
   return (
-    <div className="px-3 py-2 text-[13px] [&_.prose-lounge]:!text-[13px]">
+    <div className="px-3 py-2 text-[12.5px] [&_.prose-lounge]:!text-[12.5px]">
       <Markdown text={text} />
     </div>
   );
@@ -143,6 +151,6 @@ function TextPreview({ path }: { path: string }) {
       cancelled = true;
     };
   }, [path]);
-  if (text === null) return <div className="px-3 py-3 text-xs text-faint">loading…</div>;
-  return <pre className="px-3 py-2 text-[11px] leading-relaxed text-muted">{text}</pre>;
+  if (text === null) return <div className="px-3 py-3 text-[12px] text-faint">loading…</div>;
+  return <pre className="px-3 py-2 font-mono text-[11px] leading-relaxed text-muted">{text}</pre>;
 }

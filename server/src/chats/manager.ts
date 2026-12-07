@@ -3,7 +3,15 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import { PiChild, type RpcRecord } from "../rpc/child.ts";
 import { ChatViewAssembler } from "./view.ts";
-import type { ChatUpdate, ChatView, ExtensionUiRequest, LiveChatSummary, UiImage } from "../shared/protocol.ts";
+import type {
+  ChatUpdate,
+  ChatView,
+  ExtensionUiRequest,
+  LiveChatSummary,
+  SessionStats,
+  TreeNode,
+  UiImage,
+} from "../shared/protocol.ts";
 
 export interface ChatEvents {
   /** Broadcast an update to every attached client. */
@@ -27,6 +35,8 @@ interface LiveChat {
   /** Coalesced streaming broadcast state */
   streamTimer: NodeJS.Timeout | null;
   lastStreamUpdate: number;
+  /** Auto-title only once per chat, and never over a user-set name. */
+  autoNamed: boolean;
 }
 
 /**
@@ -130,7 +140,16 @@ export class ChatManager {
       },
     });
 
-    const chat: LiveChat = { chatId, cwd, child, view: new ChatViewAssembler(), extensionUi: [], streamTimer: null, lastStreamUpdate: 0 };
+    const chat: LiveChat = {
+      chatId,
+      cwd,
+      child,
+      view: new ChatViewAssembler(),
+      extensionUi: [],
+      streamTimer: null,
+      lastStreamUpdate: 0,
+      autoNamed: false,
+    };
     this.chats.set(chatId, chat);
 
     // Initialize: load state; resume historical session if requested.
@@ -150,6 +169,7 @@ export class ChatManager {
 
     this.emitListChanged();
     const snap = this.snapshot(chatId)!;
+    void this.refreshStats(chatId);
     return snap;
   }
 
@@ -199,6 +219,50 @@ export class ChatManager {
     await c.child.send({ type: "set_thinking_level", level });
     c.view.meta.thinkingLevel = level;
     this.emitUpdate(chatId, { patch: { thinkingLevel: level } });
+  }
+
+  async setSteeringMode(chatId: string, mode: string): Promise<void> {
+    const c = this.chats.get(chatId);
+    if (!c) throw new Error("chat not found");
+    await c.child.send({ type: "set_steering_mode", mode });
+    c.view.meta.steeringMode = mode;
+    this.emitUpdate(chatId, { patch: { steeringMode: mode } });
+  }
+
+  async setAutoCompaction(chatId: string, enabled: boolean): Promise<void> {
+    const c = this.chats.get(chatId);
+    if (!c) throw new Error("chat not found");
+    await c.child.send({ type: "set_auto_compaction", enabled });
+    c.view.meta.autoCompaction = enabled;
+    this.emitUpdate(chatId, { patch: { autoCompaction: enabled } });
+  }
+
+  /** Token/cost/context stats — refreshed after each settled turn. */
+  async refreshStats(chatId: string): Promise<void> {
+    const c = this.chats.get(chatId);
+    if (!c || c.child.hasExited) return;
+    try {
+      const stats = (await c.child.send({ type: "get_session_stats" })) as SessionStats;
+      c.view.meta.stats = stats;
+      this.emitUpdate(chatId, { patch: { stats } });
+    } catch {
+      /* stats are a nicety — never break a chat over them */
+    }
+  }
+
+  async tree(chatId: string): Promise<{ tree: TreeNode[]; leafId: string | null }> {
+    const c = this.chats.get(chatId);
+    if (!c) throw new Error("chat not found");
+    const data = await c.child.send({ type: "get_tree" });
+    return { tree: simplifyTree(data?.tree ?? []), leafId: data?.leafId ?? null };
+  }
+
+  async exportHtml(chatId: string): Promise<string> {
+    const c = this.chats.get(chatId);
+    if (!c) throw new Error("chat not found");
+    const data = await c.child.send({ type: "export_html" });
+    if (!data?.path) throw new Error("export failed");
+    return data.path;
   }
 
   async availableModels(chatId: string): Promise<any[]> {
@@ -286,6 +350,32 @@ export class ChatManager {
     await Promise.all([...this.chats.keys()].map((id) => this.close(id)));
   }
 
+  /** Give a chat a durable, human title after its first exchange. */
+  private async maybeAutoTitle(chatId: string): Promise<void> {
+    const c = this.chats.get(chatId);
+    if (!c || c.autoNamed) return;
+    if (c.view.meta.sessionName) {
+      c.autoNamed = true;
+      return;
+    }
+    const firstUser = c.view.messages.find((m) => m.kind === "user" && m.text.trim());
+    if (!firstUser || firstUser.kind !== "user") return;
+    const hasAssistant = c.view.messages.some((m) => m.kind === "assistant");
+    if (!hasAssistant) return;
+    c.autoNamed = true;
+    const title = deriveTitle(firstUser.text);
+    if (!title) return;
+    try {
+      await c.child.send({ type: "set_session_name", name: title });
+      c.view.meta.sessionName = title;
+      c.view.meta.title = title;
+      this.emitUpdate(chatId, { patch: { sessionName: title, title } });
+      this.emitListChanged();
+    } catch {
+      /* naming is best-effort */
+    }
+  }
+
   private handleRecord(chatId: string, record: RpcRecord): void {
     const c = this.chats.get(chatId);
     if (!c) return;
@@ -295,33 +385,27 @@ export class ChatManager {
       if (["select", "confirm", "input", "editor"].includes(method)) {
         c.extensionUi.push(record);
         this.emitExtensionUi(chatId, record);
-      } else {
-        // Fire-and-forget (notify/setStatus/setWidget/setTitle/set_editor_text)
-        // → surface as a notice message so it lands in the transcript.
-        const text =
-          method === "notify"
-            ? `🔔 ${record.message ?? ""}`
-            : method === "setStatus"
-              ? `ℹ️ ${record.statusText ?? ""}`
-              : method === "setWidget"
-                ? (record.widgetLines ?? []).join("\n")
-                : null;
-        if (text) {
-          const upd = c.view.handleRecord({
-            type: "message_end",
-            message: { role: "user", content: text, timestamp: Date.now() },
-          });
-          // Display-only: we don't want notify text in the transcript as a user msg.
-          if (upd?.append) {
-            upd.append = { kind: "notice", id: upd.append.id, notice: "info", text, timestamp: Date.now() };
-          }
-          if (upd) this.emitUpdate(chatId, upd);
-        }
+      } else if (method === "setStatus") {
+        // Transient status line (e.g. adaptive reasoning) — header, not transcript.
+        const status = record.statusText ? String(record.statusText) : null;
+        c.view.meta.status = status;
+        this.emitUpdate(chatId, { patch: { status } });
+      } else if (method === "notify") {
+        const text = String(record.message ?? "");
+        if (text) this.emitUpdate(chatId, c.view.appendNotice(text));
+      } else if (method === "setWidget") {
+        const text = (record.widgetLines ?? []).join("\n");
+        if (text) this.emitUpdate(chatId, c.view.appendNotice(text));
       }
+      // setTitle / set_editor_text: not meaningful for a chat surface.
       return;
     }
 
     const update = c.view.handleRecord(record);
+    if (record.type === "agent_settled") {
+      void this.refreshStats(chatId);
+      void this.maybeAutoTitle(chatId);
+    }
     if (!update) return;
 
     // Throttle streaming updates (~12/s is plenty for the eye).
@@ -345,6 +429,53 @@ export class ChatManager {
 
     this.emitUpdate(chatId, update);
   }
+}
+
+/** First line of the first user message, trimmed to a tidy title. */
+function deriveTitle(text: string): string {
+  const firstLine = text.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
+  const clean = firstLine.replace(/\s+/g, " ").trim();
+  if (!clean) return "";
+  if (clean.length <= 52) return clean;
+  const cut = clean.slice(0, 52);
+  const lastSpace = cut.lastIndexOf(" ");
+  return (lastSpace > 24 ? cut.slice(0, lastSpace) : cut).trim() + "…";
+}
+
+/** Compact the pi session tree for the wire (ids, roles, previews). */
+function simplifyTree(nodes: any[]): TreeNode[] {
+  return (nodes ?? []).map((n) => {
+    const e = n?.entry ?? {};
+    const role: string | null = e.message?.role ?? null;
+    let preview = "";
+    if (e.type === "message" && e.message) {
+      const c = e.message.content;
+      if (typeof c === "string") preview = c;
+      else if (Array.isArray(c)) {
+        preview = c
+          .filter((b: any) => b?.type === "text")
+          .map((b: any) => b.text)
+          .join(" ");
+        if (!preview) {
+          const tc = c.find((b: any) => b?.type === "toolCall");
+          if (tc) preview = `→ ${tc.name}`;
+          else if (c.some((b: any) => b?.type === "thinking")) preview = "(thinking)";
+        }
+      }
+    } else if (e.type === "compaction") preview = "context compacted";
+    else if (e.type === "branch_summary") preview = "branch summary";
+    else if (e.type === "session_info") preview = e.name ? `named “${e.name}”` : "session info";
+    else preview = e.type ?? "entry";
+    return {
+      id: String(e.id ?? ""),
+      parentId: e.parentId ?? null,
+      type: String(e.type ?? "entry"),
+      role,
+      preview: preview.replace(/\s+/g, " ").trim().slice(0, 140),
+      timestamp: e.timestamp ?? null,
+      children: simplifyTree(n?.children ?? []),
+    };
+  });
 }
 
 export function defaultWorkspace(): string {

@@ -1,6 +1,7 @@
 import type { ExtensionUiRequest } from "../../../server/src/shared/protocol.ts";
 import { useState } from "react";
 import { wsSend } from "../ws.ts";
+import { IconSparkles } from "./icons.tsx";
 
 /**
  * Extension dialogs (ask_user_question etc.) as first-class chat bubbles.
@@ -8,11 +9,11 @@ import { wsSend } from "../ws.ts";
  */
 export function ExtensionBubbles({ chatId, requests }: { chatId: string; requests: ExtensionUiRequest[] }) {
   return (
-    <>
+    <div className="space-y-3">
       {requests.map((r) => (
         <ExtensionBubble key={r.id} chatId={chatId} request={r} />
       ))}
-    </>
+    </div>
   );
 }
 
@@ -21,8 +22,11 @@ function ExtensionBubble({ chatId, request }: { chatId: string; request: Extensi
   const respond = (response: any) => wsSend({ t: "ui_response", chatId, id: request.id, response });
 
   return (
-    <div className="mx-auto w-full max-w-md rounded-2xl border border-accent/40 bg-accent-soft px-4 py-3">
-      {request.title && <div className="mb-1 text-sm font-semibold text-ink">{request.title}</div>}
+    <div className="msg-enter mx-auto w-full max-w-lg rounded-2xl border border-accent/35 bg-accent-soft p-4 shadow-glow">
+      <div className="mb-2 flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-accent">
+        <IconSparkles size={13} /> Your assistant needs you
+      </div>
+      {request.title && <div className="mb-1 text-[14.5px] font-semibold text-ink">{request.title}</div>}
       {request.message && <div className="mb-3 text-[13px] leading-relaxed text-muted">{request.message}</div>}
 
       {request.method === "select" && (
@@ -31,7 +35,7 @@ function ExtensionBubble({ chatId, request }: { chatId: string; request: Extensi
             <button
               key={opt}
               onClick={() => respond({ value: opt })}
-              className="rounded-full border border-edge bg-surface2 px-3.5 py-1.5 text-[13px] text-ink transition-colors hover:border-accent/60"
+              className="rounded-xl border border-edge bg-surface px-3.5 py-2 text-[13px] text-ink transition-colors hover:border-accent/60 hover:bg-surface2"
             >
               {opt}
             </button>
@@ -43,13 +47,13 @@ function ExtensionBubble({ chatId, request }: { chatId: string; request: Extensi
         <div className="flex gap-2">
           <button
             onClick={() => respond({ confirmed: true })}
-            className="rounded-lg bg-accent px-4 py-1.5 text-[13px] font-medium text-base"
+            className="rounded-xl bg-accent px-4 py-2 text-[13px] font-semibold text-accent-ink"
           >
             Yes
           </button>
           <button
             onClick={() => respond({ confirmed: false })}
-            className="rounded-lg border border-edge bg-surface2 px-4 py-1.5 text-[13px] text-muted hover:text-ink"
+            className="rounded-xl border border-edge bg-surface px-4 py-2 text-[13px] text-muted hover:text-ink"
           >
             No
           </button>
@@ -64,26 +68,29 @@ function ExtensionBubble({ chatId, request }: { chatId: string; request: Extensi
               onChange={(e) => setValue(e.target.value)}
               rows={5}
               placeholder={request.placeholder}
-              className="w-full rounded-lg border border-edge bg-surface px-3 py-2 text-[13px] text-ink outline-none focus:border-accent/50"
+              className="w-full rounded-xl border border-edge bg-surface px-3 py-2 text-[13px] text-ink outline-none focus:border-accent/50"
             />
           ) : (
             <input
               value={value}
               onChange={(e) => setValue(e.target.value)}
               placeholder={request.placeholder}
-              className="w-full rounded-lg border border-edge bg-surface px-3 py-2 text-[13px] text-ink outline-none focus:border-accent/50"
+              className="w-full rounded-xl border border-edge bg-surface px-3 py-2 text-[13px] text-ink outline-none focus:border-accent/50"
               onKeyDown={(e) => {
                 if (e.key === "Enter") respond({ value });
               }}
             />
           )}
           <div className="flex gap-2">
-            <button onClick={() => respond({ value })} className="rounded-lg bg-accent px-4 py-1.5 text-[13px] font-medium text-base">
+            <button
+              onClick={() => respond({ value })}
+              className="rounded-xl bg-accent px-4 py-2 text-[13px] font-semibold text-accent-ink"
+            >
               Send
             </button>
             <button
               onClick={() => respond({ cancelled: true })}
-              className="rounded-lg border border-edge bg-surface2 px-4 py-1.5 text-[13px] text-muted hover:text-ink"
+              className="rounded-xl border border-edge bg-surface px-4 py-2 text-[13px] text-muted hover:text-ink"
             >
               Cancel
             </button>

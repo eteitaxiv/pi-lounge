@@ -5,6 +5,7 @@ import remarkMath from "remark-math";
 import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
 import { useLounge } from "../store.ts";
+import { IconCheck, IconCopy } from "./icons.tsx";
 
 /** Rewrite local filesystem paths in markdown images to our raw file API. */
 function imgSrc(src: string): string {
@@ -32,20 +33,20 @@ function Mermaid({ chart }: { chart: string }) {
               themeVariables:
                 theme === "light"
                   ? {
-                      background: "#faf5ec",
-                      primaryColor: "#ebe1cd",
-                      primaryTextColor: "#2d271d",
-                      primaryBorderColor: "#d8cbaf",
-                      lineColor: "#6e6250",
-                      textColor: "#2d271d",
+                      background: "#f6f4ef",
+                      primaryColor: "#f0ece3",
+                      primaryTextColor: "#221f1a",
+                      primaryBorderColor: "#241f1829",
+                      lineColor: "#6f685c",
+                      textColor: "#221f1a",
                     }
                   : {
-                      background: "#131110",
-                      primaryColor: "#242019",
-                      primaryTextColor: "#e9e3d8",
-                      primaryBorderColor: "#332d23",
-                      lineColor: "#a2967f",
-                      textColor: "#e9e3d8",
+                      background: "#0b0c0f",
+                      primaryColor: "#1b1f27",
+                      primaryTextColor: "#edeef2",
+                      primaryBorderColor: "#ffffff26",
+                      lineColor: "#9aa1af",
+                      textColor: "#edeef2",
                     },
             });
             return m.default;
@@ -70,19 +71,53 @@ function Mermaid({ chart }: { chart: string }) {
     );
   }
   return svg ? (
-    <div className="my-3 overflow-x-auto" dangerouslySetInnerHTML={{ __html: svg }} />
+    <div className="my-4 overflow-x-auto" dangerouslySetInnerHTML={{ __html: svg }} />
   ) : (
-    <div className="my-3 rounded-lg border border-edge bg-surface px-4 py-3 text-sm text-muted">rendering diagram…</div>
+    <div className="my-4 rounded-xl border border-edge bg-surface px-4 py-3 text-[13px] text-muted">rendering diagram…</div>
+  );
+}
+
+function CopyButton({ text }: { text: string }) {
+  const [copied, setCopied] = useState(false);
+  return (
+    <button
+      className="codeblock-copy"
+      onClick={() => {
+        navigator.clipboard
+          .writeText(text)
+          .then(() => {
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1600);
+          })
+          .catch(() => {});
+      }}
+    >
+      {copied ? <IconCheck size={12} /> : <IconCopy size={12} />}
+      {copied ? "copied" : "copy"}
+    </button>
   );
 }
 
 type CodeProps = ComponentPropsWithoutRef<"code"> & { node?: any };
 
 const components = {
-  code({ className, children, ...rest }: CodeProps) {
-    const lang = /language-(\w+)/.exec(className ?? "")?.[1];
-    const text = String(children ?? "");
+  pre({ children, ...rest }: any) {
+    const child = Array.isArray(children) ? children[0] : children;
+    const className: string = child?.props?.className ?? "";
+    const lang = /language-(\w+)/.exec(className)?.[1];
+    const text = String(child?.props?.children ?? "").replace(/\n$/, "");
     if (lang === "mermaid") return <Mermaid chart={text} />;
+    return (
+      <div className="codeblock">
+        <div className="codeblock-bar">
+          <span>{lang ?? "text"}</span>
+          <CopyButton text={text} />
+        </div>
+        <pre {...rest}>{children}</pre>
+      </div>
+    );
+  },
+  code({ className, children, ...rest }: CodeProps) {
     return (
       <code className={className} {...rest}>
         {children}

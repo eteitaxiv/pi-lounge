@@ -34,12 +34,28 @@ export interface StreamingPartial {
   startedAt: number;
 }
 
+export interface SessionStats {
+  userMessages: number;
+  assistantMessages: number;
+  toolCalls: number;
+  toolResults: number;
+  totalMessages: number;
+  tokens: { input: number; output: number; cacheRead: number; cacheWrite: number; total: number };
+  cost: number;
+  contextUsage?: { tokens: number | null; contextWindow: number; percent: number | null };
+}
+
 export interface ChatMeta {
   running: boolean;
   queue: { steering: number; followUp: number };
   toolRunning: { name: string; args: any } | null;
+  /** Transient extension status line (setStatus) — not transcript. */
+  status: string | null;
   model: { id: string; name: string } | null;
   thinkingLevel: string | null;
+  steeringMode: string | null;
+  autoCompaction: boolean | null;
+  stats: SessionStats | null;
   title: string | null;
   sessionFile: string | null;
   sessionName: string | null;
@@ -97,6 +113,61 @@ export interface SessionSummary {
   messageCount: number;
 }
 
+export interface SearchHit {
+  file: string;
+  cwd: string;
+  title: string | null;
+  mtime: number;
+  role: "user" | "assistant" | "title";
+  snippet: string;
+}
+
+// ---- Knowledge Studio ----
+export interface KnowledgeFile {
+  rel: string;
+  words: number;
+  title: string | null;
+}
+export interface KnowledgeTree {
+  files: KnowledgeFile[];
+  totalFiles: number;
+  totalWords: number;
+  limit: number;
+}
+export interface KnowledgeSearchHit {
+  rel: string;
+  line: number;
+  text: string;
+}
+
+// ---- Schedules ----
+export interface ScheduleSummary {
+  id: string;
+  name: string;
+  description?: string;
+  cron?: string;
+  calendar: string;
+  cwd: string;
+  model?: string;
+  thinking?: string;
+  enabled: boolean;
+  nextRun: string | null;
+  lastRun: string | null;
+  lastResult: "success" | "failed" | "running" | "unknown";
+  active: boolean;
+}
+
+// ---- Session tree ----
+export interface TreeNode {
+  id: string;
+  parentId: string | null;
+  type: string;
+  role: string | null;
+  preview: string;
+  timestamp: string | null;
+  children: TreeNode[];
+}
+
 // ---- WebSocket client → server ----
 export type ClientMessage =
   | { t: "hello" }
@@ -111,6 +182,11 @@ export type ClientMessage =
   | { t: "thinking_levels"; chatId: string }
   | { t: "set_model"; chatId: string; provider: string; modelId: string }
   | { t: "set_thinking"; chatId: string; level: string }
+  | { t: "set_steering_mode"; chatId: string; mode: string }
+  | { t: "set_auto_compaction"; chatId: string; enabled: boolean }
+  | { t: "stats"; chatId: string }
+  | { t: "tree"; chatId: string }
+  | { t: "export_html"; chatId: string }
   | { t: "rename"; chatId: string; name: string }
   | { t: "fork_messages"; chatId: string }
   | { t: "fork"; chatId: string; entryId: string }
@@ -125,6 +201,8 @@ export type ServerMessage =
   | { t: "chat:ended"; chatId: string; reason: string }
   | { t: "models"; chatId: string; models: any[] }
   | { t: "thinking_levels"; chatId: string; levels: string[] }
+  | { t: "tree"; chatId: string; tree: TreeNode[]; leafId: string | null }
+  | { t: "export_html"; chatId: string; path: string }
   | { t: "fork_messages"; chatId: string; messages: { entryId: string; text: string }[] }
   | { t: "fork_result"; chatId: string; text: string | null; cancelled: boolean }
   | { t: "error"; message: string };

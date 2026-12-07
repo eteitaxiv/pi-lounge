@@ -4,11 +4,15 @@ import { startWs, wsSend } from "./ws.ts";
 import { fetchHealth } from "./api.ts";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { FileSidebar } from "./components/FileSidebar.tsx";
+import { Header } from "./components/Header.tsx";
 import { MessageList } from "./components/MessageList.tsx";
 import { Composer } from "./components/Composer.tsx";
 import { ExtensionBubbles } from "./components/ExtensionBubbles.tsx";
-import { SettingsPopover } from "./components/SettingsPopover.tsx";
-import { ChatMenu } from "./components/ChatMenu.tsx";
+import { SearchPalette } from "./components/SearchPalette.tsx";
+import { NewChatDialog } from "./components/NewChatDialog.tsx";
+import { KnowledgeView } from "./views/KnowledgeView.tsx";
+import { SchedulesView } from "./views/SchedulesView.tsx";
+import { IconBook, IconChat, IconClock, IconLogo, IconPlus } from "./components/icons.tsx";
 
 function useIsMobile() {
   const [mobile, setMobile] = useState(() => window.matchMedia("(max-width: 899px)").matches);
@@ -21,83 +25,114 @@ function useIsMobile() {
   return mobile;
 }
 
-function Header() {
-  const { leftOpen, rightOpen, toggleLeft, toggleRight, connected, activeChatId, views, history, theme, toggleTheme } = useLounge();
-  const view = activeChatId ? views[activeChatId] : null;
-
-  const title = view?.title ?? view?.sessionName ?? history?.summary.title ?? "Pi Lounge";
-  const running = view?.running ?? false;
-
-  return (
-    <header className="flex h-12 shrink-0 items-center gap-2 border-b border-edge bg-base/80 px-3 backdrop-blur-md">
-      <button
-        onClick={toggleLeft}
-        className={`rounded-lg px-2 py-1 text-sm transition-colors hover:bg-surface2 ${leftOpen ? "text-ink" : "text-faint"}`}
-        title="chats"
-      >
-        ☰
-      </button>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="truncate text-sm font-medium text-ink">{title || "New chat"}</span>
-          {running && <span className="dot-pulse shrink-0 text-xs text-accent">● working</span>}
-        </div>
-      </div>
-      {view?.model && (
-        <span className="hidden shrink-0 rounded-full border border-edge bg-surface px-2.5 py-0.5 text-[11px] text-muted sm:inline">
-          {view.model.name ?? view.model.id}
-          {view.thinkingLevel && view.thinkingLevel !== "off" ? ` · ${view.thinkingLevel}` : ""}
-        </span>
-      )}
-      {activeChatId && <SettingsPopover chatId={activeChatId} />}
-      {(view || history) && <ChatMenu variant={view ? "live" : "history"} />}
-      <button onClick={toggleTheme} className="rounded-lg px-2 py-1 text-sm text-faint transition-colors hover:bg-surface2 hover:text-ink" title={theme === "dark" ? "switch to light" : "switch to dark"}>
-        {theme === "dark" ? "☀️" : "🌙"}
-      </button>
-      <span className={`h-2 w-2 shrink-0 rounded-full ${connected ? "bg-sage" : "bg-rose dot-pulse"}`} title={connected ? "connected" : "reconnecting…"} />
-      <button
-        onClick={toggleRight}
-        className={`rounded-lg px-2 py-1 text-sm transition-colors hover:bg-surface2 ${rightOpen ? "text-ink" : "text-faint"}`}
-        title="workspace files"
-      >
-        🗂️
-      </button>
-    </header>
-  );
+function greeting(): string {
+  const h = new Date().getHours();
+  if (h < 5) return "Up late";
+  if (h < 12) return "Good morning";
+  if (h < 18) return "Good afternoon";
+  return "Good evening";
 }
 
 function EmptyState() {
+  const { sessions, openHistory } = useLounge();
+  const recent = sessions.slice(0, 3);
   return (
-    <div className="flex h-full flex-col items-center justify-center gap-3 text-center">
-      <div className="text-5xl">🛋️</div>
-      <div className="text-lg font-medium text-ink">Pi Lounge</div>
-      <div className="max-w-xs text-sm leading-relaxed text-muted">
-        Your pi, on the couch. Start a new chat — sessions live on the server, so closing this tab never interrupts a running turn.
+    <div className="flex h-full items-center justify-center overflow-y-auto p-6">
+      <div className="w-full max-w-2xl text-center">
+        <div className="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-[18px] bg-gradient-to-br from-accent to-accent-strong text-accent-ink shadow-glow">
+          <IconLogo size={26} strokeWidth={1.8} />
+        </div>
+        <h2 className="font-display text-[34px] font-medium leading-tight tracking-[-0.015em] text-ink sm:text-[40px]">
+          {greeting()}, Muratcan.
+        </h2>
+        <p className="mx-auto mt-2 max-w-md text-[14px] leading-relaxed text-muted">
+          Your assistant is here — chats, memory, knowledge and schedules, all in one quiet room.
+        </p>
+
+        <div className="mt-8 grid gap-3 sm:grid-cols-3">
+          <ActionCard
+            icon={<IconPlus size={18} />}
+            title="New chat"
+            sub="Start a conversation"
+            onClick={() => useLounge.getState().setNewChatOpen(true)}
+          />
+          <ActionCard
+            icon={<IconBook size={18} />}
+            title="Knowledge"
+            sub="Browse long-term memory"
+            onClick={() => useLounge.getState().setAppView("knowledge")}
+          />
+          <ActionCard
+            icon={<IconClock size={18} />}
+            title="Schedules"
+            sub="Digests & recurring runs"
+            onClick={() => useLounge.getState().setAppView("schedules")}
+          />
+        </div>
+
+        {recent.length > 0 && (
+          <div className="mt-9 text-left">
+            <div className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-faint">Pick up where you left off</div>
+            <div className="space-y-1.5">
+              {recent.map((s) => (
+                <button
+                  key={s.file}
+                  onClick={async () => {
+                    const { fetchSession } = await import("./api.ts");
+                    openHistory(await fetchSession(s.file));
+                  }}
+                  className="card card-hover flex w-full items-center gap-3 px-4 py-3 text-left"
+                >
+                  <IconChat size={15} className="shrink-0 text-faint" />
+                  <span className="min-w-0 flex-1 truncate text-[13px] text-muted">{s.title ?? "Untitled"}</span>
+                  <span className="shrink-0 text-[11px] text-faint">
+                    {new Date(s.mtime).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                  </span>
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );
 }
 
-function ScrollArea({ children }: { children: React.ReactNode }) {
+function ActionCard({ icon, title, sub, onClick }: { icon: React.ReactNode; title: string; sub: string; onClick: () => void }) {
+  return (
+    <button onClick={onClick} className="card card-hover group p-4 text-left">
+      <span className="mb-3 flex h-9 w-9 items-center justify-center rounded-xl border border-edge bg-surface2 text-accent transition-colors group-hover:border-accent/40">
+        {icon}
+      </span>
+      <div className="text-[13.5px] font-semibold text-ink">{title}</div>
+      <div className="mt-0.5 text-[12px] text-faint">{sub}</div>
+    </button>
+  );
+}
+
+function ScrollArea({ children, scrollKey }: { children: React.ReactNode; scrollKey: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
-  const lastChildCount = useRef(0);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const onScroll = () => {
-      stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 120;
+      stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
     };
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => el.removeEventListener("scroll", onScroll);
   }, []);
 
-  const count = Array.isArray(children) ? children.length : 1;
+  useEffect(() => {
+    const el = ref.current;
+    if (el) el.scrollTop = el.scrollHeight;
+    stick.current = true;
+  }, [scrollKey]);
+
   useEffect(() => {
     const el = ref.current;
     if (el && stick.current) el.scrollTop = el.scrollHeight;
-    lastChildCount.current = count;
   });
 
   return (
@@ -109,12 +144,12 @@ function ScrollArea({ children }: { children: React.ReactNode }) {
 
 export default function App() {
   const isMobile = useIsMobile();
-  const { leftOpen, rightOpen, activeChatId, views, history, defaultWorkspace, liveChats } = useLounge();
+  const { leftOpen, rightOpen, activeChatId, views, history, defaultWorkspace, liveChats, appView, searchOpen, newChatOpen } =
+    useLounge();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const view = activeChatId ? views[activeChatId] : null;
 
   useEffect(() => {
-    // theme before anything renders visibly
     useLounge.getState().setTheme(initialTheme());
     startWs();
     void useLounge.getState().refreshSessions();
@@ -126,10 +161,30 @@ export default function App() {
     }
   }, []);
 
-  // When a live chat ends (child exit), its session lands in history; refresh.
+  // ⌘K / Ctrl+K — search everything.
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        useLounge.getState().setSearchOpen(!useLounge.getState().searchOpen);
+      }
+      if (e.key === "Escape" && useLounge.getState().searchOpen) {
+        useLounge.getState().setSearchOpen(false);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
   useEffect(() => {
     if (liveChats.length === 0) void useLounge.getState().refreshSessions();
   }, [liveChats.length]);
+
+  // Crossing into phone width closes any desktop-open sidebars; an open
+  // mobile sidebar is a full-screen overlay and must be a deliberate choice.
+  useEffect(() => {
+    if (isMobile) useLounge.setState({ leftOpen: false, rightOpen: false });
+  }, [isMobile]);
 
   const setDraft = (chatId: string) => (s: string) => setDrafts((d) => ({ ...d, [chatId]: s }));
   const onInsert = (path: string) => {
@@ -137,22 +192,23 @@ export default function App() {
   };
 
   const workspaceRoot = view?.cwd ?? history?.summary.cwd ?? defaultWorkspace ?? "~";
-
-  const leftPane = <Sidebar />;
-  const rightPane = <FileSidebar root={workspaceRoot} onInsert={onInsert} />;
+  const scrollKey = view?.chatId ?? history?.summary.file ?? "empty";
 
   return (
-    <div className="flex h-full overflow-hidden bg-base text-ink">
+    <div className="app-backdrop flex h-full overflow-hidden text-ink">
       {/* left sidebar */}
-      {leftOpen && (
+      {leftOpen && !isMobile && (
+        <aside className="w-[280px] shrink-0 border-r border-edge">
+          <Sidebar />
+        </aside>
+      )}
+      {leftOpen && isMobile && (
         <>
-          <aside
-            className={`w-72 shrink-0 border-r border-edge bg-surface ${isMobile ? "fixed inset-y-0 left-0 z-40 shadow-2xl" : ""}`}
-          >
+          <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm fade-in" onClick={() => useLounge.getState().toggleLeft()} />
+          <aside className="fixed inset-y-0 left-0 z-50 w-[280px] border-r border-edge shadow-lift">
             <div className="safe-top" />
-            {leftPane}
+            <Sidebar />
           </aside>
-          {isMobile && <div className="fixed inset-0 z-30 bg-black/50" onClick={() => useLounge.getState().toggleLeft()} />}
         </>
       )}
 
@@ -160,26 +216,30 @@ export default function App() {
       <main className="flex min-w-0 flex-1 flex-col">
         <div className="safe-top" />
         <Header />
-        {view ? (
+        {appView === "knowledge" ? (
+          <KnowledgeView />
+        ) : appView === "schedules" ? (
+          <SchedulesView />
+        ) : view ? (
           <>
-            <ScrollArea>
+            <ScrollArea scrollKey={scrollKey}>
               <MessageList view={view} chatId={view.chatId} />
               <div className="px-4 pb-4">
                 <ExtensionBubbles chatId={view.chatId} requests={view.extensionUi} />
               </div>
             </ScrollArea>
-            {view.error && <div className="px-4 pb-1 text-center text-xs text-rose">{view.error}</div>}
+            {view.error && <div className="px-4 pb-1 text-center text-[12px] text-rose">{view.error}</div>}
             <Composer chatId={view.chatId} running={view.running} draft={drafts[view.chatId] ?? ""} setDraft={setDraft(view.chatId)} />
           </>
         ) : history ? (
           <>
-            <ScrollArea>
+            <ScrollArea scrollKey={scrollKey}>
               <MessageList view={{ messages: history.messages, streaming: null }} chatId={null} />
             </ScrollArea>
-            <div className="safe-bottom flex justify-center px-4 pb-3">
+            <div className="safe-bottom flex justify-center px-4 pb-4 pt-1">
               <button
                 onClick={() => wsSend({ t: "resume", file: history.summary.file })}
-                className="rounded-xl bg-accent px-4 py-2 text-sm font-medium text-base"
+                className="flex items-center gap-2 rounded-xl bg-accent px-4 py-2.5 text-[13px] font-semibold text-accent-ink shadow-soft transition-all hover:brightness-105"
               >
                 ↩ Continue in a live chat
               </button>
@@ -191,20 +251,32 @@ export default function App() {
       </main>
 
       {/* right sidebar */}
-      {rightOpen && !isMobile && (
-        <aside className="w-64 shrink-0 border-l border-edge bg-surface">{rightPane}</aside>
+      {rightOpen && !isMobile && appView === "chats" && (
+        <aside className="w-[290px] shrink-0 border-l border-edge">
+          <FileSidebar root={workspaceRoot} onInsert={onInsert} />
+        </aside>
       )}
-      {rightOpen && isMobile && (
+      {rightOpen && isMobile && appView === "chats" && (
         <>
-          <div className="fixed inset-0 z-30 bg-black/50" onClick={() => useLounge.getState().toggleRight()} />
-          <aside className="fixed inset-y-0 right-0 z-40 w-72 border-l border-edge bg-surface shadow-2xl">{rightPane}</aside>
+          <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm fade-in" onClick={() => useLounge.getState().toggleRight()} />
+          <aside className="fixed inset-y-0 right-0 z-50 w-[290px] border-l border-edge shadow-lift">
+            <div className="safe-top" />
+            <FileSidebar root={workspaceRoot} onInsert={onInsert} />
+          </aside>
         </>
       )}
 
+      {searchOpen && <SearchPalette onClose={() => useLounge.getState().setSearchOpen(false)} />}
+      {newChatOpen && <NewChatDialog onClose={() => useLounge.getState().setNewChatOpen(false)} />}
+
       {/* toasts */}
-      <div className="pointer-events-none fixed bottom-4 right-4 z-50 space-y-2">
+      <div className="pointer-events-none fixed bottom-5 left-1/2 z-[80] flex -translate-x-1/2 flex-col items-center gap-2">
         {useLounge((s) => s.toasts).map((t) => (
-          <div key={t.id} className="rounded-xl border border-edge bg-surface2 px-4 py-2 text-sm text-muted shadow-lg">
+          <div
+            key={t.id}
+            className="msg-enter pointer-events-auto flex items-center gap-2.5 rounded-full border border-edge bg-elevated py-2 pl-3.5 pr-4 text-[12.5px] text-muted shadow-lift"
+          >
+            <span className="h-1.5 w-1.5 rounded-full bg-accent" />
             {t.text}
           </div>
         ))}

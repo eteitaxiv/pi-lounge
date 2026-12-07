@@ -39,8 +39,12 @@ export class ChatViewAssembler {
     running: false,
     queue: { steering: 0, followUp: 0 },
     toolRunning: null,
+    status: null,
     model: null,
     thinkingLevel: null,
+    steeringMode: null,
+    autoCompaction: null,
+    stats: null,
     title: null,
     sessionFile: null,
     sessionName: null,
@@ -64,7 +68,8 @@ export class ChatViewAssembler {
       case "agent_settled":
         this.meta.running = false;
         this.meta.toolRunning = null;
-        return { patch: { running: false, toolRunning: null } };
+        this.meta.status = null;
+        return { patch: { running: false, toolRunning: null, status: null } };
       case "queue_update":
         this.meta.queue = {
           steering: record.steering?.length ?? 0,
@@ -255,12 +260,21 @@ export class ChatViewAssembler {
   applyState(state: any): void {
     if (state?.model) this.meta.model = { id: state.model.id, name: state.model.name };
     if (state?.thinkingLevel) this.meta.thinkingLevel = state.thinkingLevel;
+    if (state?.steeringMode) this.meta.steeringMode = state.steeringMode;
+    if (typeof state?.autoCompactionEnabled === "boolean") this.meta.autoCompaction = state.autoCompactionEnabled;
     if (state?.sessionFile) this.meta.sessionFile = state.sessionFile;
     if (state?.sessionName) {
       this.meta.sessionName = state.sessionName;
       this.meta.title = state.sessionName;
     }
     if (typeof state?.isStreaming === "boolean") this.meta.running = state.isStreaming;
+  }
+
+  /** Append a display-only notice (extension notify/status/widget). */
+  appendNotice(text: string, notice: "compaction" | "branchSummary" | "info" | "error" = "info"): ChatUpdate {
+    const msg: UiMessage = { kind: "notice", id: nextId(), notice, text, timestamp: Date.now() };
+    this.messages.push(msg);
+    return { append: msg };
   }
 
   /** Wipe the transcript (used before re-seeding after a branch switch). */

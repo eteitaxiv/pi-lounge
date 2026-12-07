@@ -1,0 +1,91 @@
+import type { SessionStats } from "../../../server/src/shared/protocol.ts";
+import { useLounge } from "../store.ts";
+import { IconPanelLeft, IconPanelRight } from "./icons.tsx";
+import { SettingsPopover } from "./SettingsPopover.tsx";
+import { ChatMenu } from "./ChatMenu.tsx";
+
+function ContextMeter({ stats }: { stats: SessionStats }) {
+  const pct = stats.contextUsage?.percent ?? null;
+  const r = 8;
+  const c = 2 * Math.PI * r;
+  const shown = pct === null ? 0 : Math.min(100, Math.max(0, pct));
+  const tone = shown >= 85 ? "text-rose" : shown >= 65 ? "text-accent" : "text-sage";
+  const cost = stats.cost > 0 ? ` · $${stats.cost.toFixed(2)}` : "";
+  const label =
+    pct === null
+      ? `context unknown${cost}`
+      : `context ${Math.round(shown)}% (${(stats.contextUsage?.tokens ?? 0).toLocaleString()} / ${(stats.contextUsage?.contextWindow ?? 0).toLocaleString()} tokens)${cost}`;
+  return (
+    <span className="flex items-center gap-1.5" title={label}>
+      <svg width="20" height="20" viewBox="0 0 20 20" className="-rotate-90">
+        <circle cx="10" cy="10" r={r} fill="none" stroke="var(--color-surface3)" strokeWidth="2.5" />
+        <circle
+          cx="10"
+          cy="10"
+          r={r}
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.5"
+          strokeLinecap="round"
+          strokeDasharray={c}
+          strokeDashoffset={c - (shown / 100) * c}
+          className={`${tone} transition-all duration-500`}
+        />
+      </svg>
+      <span className="hidden text-[11px] tabular-nums text-faint md:inline">{pct === null ? "—" : `${Math.round(shown)}%`}</span>
+    </span>
+  );
+}
+
+export function Header() {
+  const { leftOpen, rightOpen, toggleLeft, toggleRight, activeChatId, views, history, appView } = useLounge();
+  const view = activeChatId ? views[activeChatId] : null;
+
+  const title =
+    appView === "knowledge"
+      ? "Knowledge"
+      : appView === "schedules"
+        ? "Schedules"
+        : (view?.title ?? view?.sessionName ?? history?.summary.title ?? "New chat");
+  const running = view?.running ?? false;
+
+  return (
+    <header className="flex h-14 shrink-0 items-center gap-2 border-b border-edge bg-base/85 px-3 backdrop-blur-xl">
+      {!leftOpen && (
+        <button onClick={toggleLeft} className="icon-btn" title="open sidebar">
+          <IconPanelLeft size={17} />
+        </button>
+      )}
+      <div className="flex min-w-0 flex-1 items-center gap-2.5">
+        <h1 className="truncate text-[13.5px] font-medium tracking-[-0.005em] text-ink">{title}</h1>
+        {running && (
+          <span className="flex shrink-0 items-center gap-1.5 rounded-full border border-accent/25 bg-accent-soft px-2 py-0.5 text-[10.5px] font-medium text-accent">
+            <span className="h-1 w-1 rounded-full bg-accent dot-pulse" />
+            working
+          </span>
+        )}
+        {view?.status && (
+          <span className="hidden max-w-[300px] truncate text-[11px] text-faint lg:inline">{view.status}</span>
+        )}
+      </div>
+
+      {view?.stats && <ContextMeter stats={view.stats} />}
+      {view?.model && (
+        <span className="chip hidden sm:inline-flex" title="model · thinking">
+          <span className="h-1.5 w-1.5 rounded-full bg-sage" />
+          {view.model.name ?? view.model.id}
+          {view.thinkingLevel && view.thinkingLevel !== "off" ? ` · ${view.thinkingLevel}` : ""}
+        </span>
+      )}
+      {activeChatId && appView === "chats" && <SettingsPopover chatId={activeChatId} />}
+      {(view || history) && appView === "chats" && <ChatMenu variant={view ? "live" : "history"} />}
+      <button
+        onClick={toggleRight}
+        className={`icon-btn ${rightOpen ? "text-muted" : ""}`}
+        title="workspace files"
+      >
+        <IconPanelRight size={17} />
+      </button>
+    </header>
+  );
+}

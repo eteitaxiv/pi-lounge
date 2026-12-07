@@ -6,6 +6,7 @@ import type {
   LiveChatSummary,
   ServerMessage,
   SessionSummary,
+  TreeNode,
   UiMessage,
 } from "../../server/src/shared/protocol.ts";
 
@@ -15,11 +16,12 @@ export interface HistoricalView {
 }
 
 export type Theme = "dark" | "light";
+export type AppView = "chats" | "knowledge" | "schedules";
 
 export function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;
   const meta = document.querySelector('meta[name="theme-color"]');
-  if (meta) meta.setAttribute("content", theme === "light" ? "#faf5ec" : "#131110");
+  if (meta) meta.setAttribute("content", theme === "light" ? "#f6f4ef" : "#0b0c0f");
 }
 
 export function initialTheme(): Theme {
@@ -43,26 +45,34 @@ interface LoungeState {
   sessions: SessionSummary[];
   sessionsLoading: boolean;
   // ui prefs
+  appView: AppView;
   leftOpen: boolean;
   rightOpen: boolean;
   search: string;
+  searchOpen: boolean;
+  newChatOpen: boolean;
   toasts: { id: number; text: string }[];
   defaultWorkspace: string | null;
   theme: Theme;
-  // request/response payloads (settings popover, branching)
+  // request/response payloads (settings popover, branching, tree, export)
   modelsPayload: { chatId: string; models: any[] } | null;
   thinkingLevelsPayload: { chatId: string; levels: string[] } | null;
   forkListPayload: { chatId: string; messages: Array<{ entryId: string; text: string }> } | null;
   forkResultPayload: { chatId: string; text: string | null; cancelled: boolean } | null;
+  treePayload: { chatId: string; tree: TreeNode[]; leafId: string | null } | null;
+  exportPayload: { chatId: string; path: string } | null;
 
   setConnected: (v: boolean) => void;
   applyServerMessage: (msg: ServerMessage) => void;
   setActive: (chatId: string | null) => void;
   openHistory: (h: HistoricalView | null) => void;
   refreshSessions: () => Promise<void>;
+  setAppView: (v: AppView) => void;
   toggleLeft: () => void;
   toggleRight: () => void;
   setSearch: (s: string) => void;
+  setSearchOpen: (v: boolean) => void;
+  setNewChatOpen: (v: boolean) => void;
   toast: (text: string) => void;
   setDefaultWorkspace: (ws: string) => void;
   setTheme: (t: Theme) => void;
@@ -80,6 +90,24 @@ const ls = (key: string, fallback: boolean) => {
   }
 };
 
+/** Track running turns so a reconnect can say "finished while you were away". */
+function trackRunning(chatId: string, running: boolean, toast: (t: string) => void) {
+  const key = `lounge.running.${chatId}`;
+  try {
+    if (running) {
+      localStorage.setItem(key, "1");
+      return;
+    }
+    if (localStorage.getItem(key)) {
+      localStorage.removeItem(key);
+      const active = useLounge.getState().activeChatId;
+      if (document.visibilityState === "hidden" || active !== chatId) {
+        toast("A turn finished while you were away");
+      }
+    }
+  } catch {}
+}
+
 export const useLounge = create<LoungeState>((set, get) => ({
   connected: false,
   liveChats: [],
@@ -88,9 +116,15 @@ export const useLounge = create<LoungeState>((set, get) => ({
   history: null,
   sessions: [],
   sessionsLoading: false,
-  leftOpen: ls("lounge.leftOpen", true),
-  rightOpen: ls("lounge.rightOpen", true),
+  appView: "chats",
+  // Phones always start with both sidebars closed — an open mobile sidebar is
+  // a full-screen overlay, and it must never be the first thing a user sees
+  // (even if the desktop layout was left open in localStorage).
+  leftOpen: typeof window !== "undefined" && window.matchMedia("(min-width: 900px)").matches && ls("lounge.leftOpen", true),
+  rightOpen: typeof window !== "undefined" && window.matchMedia("(min-width: 900px)").matches && ls("lounge.rightOpen", true),
   search: "",
+  searchOpen: false,
+  newChatOpen: false,
   toasts: [],
   defaultWorkspace: null,
   theme: "dark",
@@ -98,20 +132,24 @@ export const useLounge = create<LoungeState>((set, get) => ({
   thinkingLevelsPayload: null,
   forkListPayload: null,
   forkResultPayload: null,
+  treePayload: null,
+  exportPayload: null,
 
   setConnected: (v) => set({ connected: v }),
 
   setActive: (chatId) => {
-    set({ activeChatId: chatId, history: null });
+    set({ activeChatId: chatId, history: null, appView: "chats" });
     try {
       if (chatId) localStorage.setItem("lounge.lastChat", chatId);
       else localStorage.removeItem("lounge.lastChat");
     } catch {}
   },
 
-  openHistory: (h) => set({ history: h, activeChatId: null }),
+  openHistory: (h) => set({ history: h, activeChatId: null, appView: "chats" }),
 
   setDefaultWorkspace: (ws) => set({ defaultWorkspace: ws }),
+
+  setAppView: (v) => set({ appView: v }),
 
   applyServerMessage: (msg) => {
     const state = get();
@@ -120,10 +158,12 @@ export const useLounge = create<LoungeState>((set, get) => ({
         set({ liveChats: msg.chats });
         break;
       case "chat:state":
+        trackRunning(msg.view.chatId, msg.view.running, get().toast);
         set({
           views: { ...state.views, [msg.view.chatId]: msg.view },
           activeChatId: msg.view.chatId,
           history: null,
+          appView: "chats",
         });
         try {
           localStorage.setItem("lounge.lastChat", msg.view.chatId);
@@ -133,6 +173,7 @@ export const useLounge = create<LoungeState>((set, get) => ({
         const view = state.views[msg.chatId];
         if (!view) break;
         const u = msg as ChatUpdate & { t: string; chatId: string };
+        if (u.patch?.running !== undefined) trackRunning(msg.chatId, u.patch.running, get().toast);
         let messages = view.messages;
         let streaming = view.streaming;
         if (u.append) messages = [...messages, u.append];
@@ -164,7 +205,6 @@ export const useLounge = create<LoungeState>((set, get) => ({
       case "chat:ui": {
         const view = state.views[msg.chatId];
         if (!view) break;
-        // Extension dialog arrives as a bubble; store in view.extensionUi.
         const req: ExtensionUiRequest = msg.request;
         set({
           views: {
@@ -196,6 +236,12 @@ export const useLounge = create<LoungeState>((set, get) => ({
         break;
       case "fork_result":
         set({ forkResultPayload: { chatId: msg.chatId, text: msg.text, cancelled: msg.cancelled } });
+        break;
+      case "tree":
+        set({ treePayload: { chatId: msg.chatId, tree: msg.tree, leafId: msg.leafId } });
+        break;
+      case "export_html":
+        set({ exportPayload: { chatId: msg.chatId, path: msg.path } });
         break;
       case "error":
         get().toast(msg.message);
@@ -233,6 +279,8 @@ export const useLounge = create<LoungeState>((set, get) => ({
   },
 
   setSearch: (s) => set({ search: s }),
+  setSearchOpen: (v) => set({ searchOpen: v }),
+  setNewChatOpen: (v) => set({ newChatOpen: v }),
 
   toast: (text) => {
     const id = ++toastSeq;

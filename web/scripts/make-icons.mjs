@@ -3,8 +3,8 @@
 import { deflateSync } from "node:zlib";
 import { mkdirSync, writeFileSync } from "node:fs";
 
-const BG = [0x13, 0x11, 0x10]; // #131110
-const FG = [0xd4, 0xa2, 0x53]; // #d4a253
+const BG = [0x0b, 0x0c, 0x0f]; // #0b0c0f
+const FG = [0xe2, 0xa8, 0x5c]; // #e2a85c
 
 // Signed distance to an axis-aligned rounded rectangle [x0,y0]-[x1,y1], corner radius r.
 function sdRoundRect(px, py, x0, y0, x1, y1, r) {

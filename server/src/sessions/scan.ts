@@ -1,7 +1,7 @@
 import { readdir, readFile, rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { homedir } from "node:os";
-import type { SessionSummary } from "../shared/protocol.ts";
+import type { SearchHit, SessionSummary } from "../shared/protocol.ts";
 import { branchToMessages, parseSession, sessionTitle } from "./parse.ts";
 
 interface CacheEntry {
@@ -9,8 +9,16 @@ interface CacheEntry {
   summary: SessionSummary;
 }
 
+interface TextCacheEntry {
+  mtime: number;
+  title: string | null;
+  cwd: string;
+  messages: Array<{ role: "user" | "assistant"; text: string }>;
+}
+
 export class SessionScanner {
   private cache = new Map<string, CacheEntry>();
+  private textCache = new Map<string, TextCacheEntry>();
   private root: string;
 
   constructor(root?: string) {
@@ -69,6 +77,71 @@ export class SessionScanner {
     return summary;
   }
 
+  /**
+   * Full-text search across every session (titles + user/assistant text).
+   * Cached per file by mtime; thousands of local JSONL files are fine.
+   */
+  async search(query: string, limit = 50): Promise<SearchHit[]> {
+    const q = query.trim().toLowerCase();
+    if (!q) return [];
+    const sessions = await this.list();
+    const hits: SearchHit[] = [];
+    for (const s of sessions) {
+      if (hits.length >= limit) break;
+      const entry = await this.textEntry(s);
+      if (!entry) continue;
+      const titleHit = entry.title?.toLowerCase().includes(q);
+      if (titleHit) {
+        hits.push({
+          file: s.file,
+          cwd: s.cwd,
+          title: s.title,
+          mtime: s.mtime,
+          role: "title",
+          snippet: entry.title ?? "",
+        });
+        if (hits.length >= limit) break;
+      }
+      for (const m of entry.messages) {
+        const idx = m.text.toLowerCase().indexOf(q);
+        if (idx === -1) continue;
+        hits.push({
+          file: s.file,
+          cwd: s.cwd,
+          title: s.title,
+          mtime: s.mtime,
+          role: m.role,
+          snippet: makeSnippet(m.text, idx, q.length),
+        });
+        if (hits.length >= limit) break;
+      }
+    }
+    return hits;
+  }
+
+  private async textEntry(s: SessionSummary): Promise<TextCacheEntry | null> {
+    const cached = this.textCache.get(s.file);
+    if (cached && cached.mtime === s.mtime) return cached;
+    const text = await readFile(s.file, "utf-8").catch(() => null);
+    if (text === null) return null;
+    const parsed = parseSession(text);
+    const messages: TextCacheEntry["messages"] = [];
+    for (const m of branchToMessages(parsed.branch)) {
+      if (m.kind === "user" && m.text.trim()) messages.push({ role: "user", text: m.text });
+      else if (m.kind === "assistant") {
+        const t = m.blocks
+          .filter((b) => b.type === "text")
+          .map((b) => (b as any).text)
+          .join("\n")
+          .trim();
+        if (t) messages.push({ role: "assistant", text: t });
+      }
+    }
+    const entry: TextCacheEntry = { mtime: s.mtime, title: s.title, cwd: s.cwd, messages };
+    this.textCache.set(s.file, entry);
+    return entry;
+  }
+
   /** Full message list for one session file (used by the read-only view). */
   async read(file: string): Promise<{ summary: SessionSummary; messages: ReturnType<typeof branchToMessages> } | null> {
     const summary = await this.summarize(file);
@@ -85,6 +158,14 @@ export class SessionScanner {
     if (!st?.isFile()) return false;
     await rm(file, { force: true });
     this.cache.delete(file);
+    this.textCache.delete(file);
     return true;
   }
+}
+
+function makeSnippet(text: string, idx: number, len: number): string {
+  const flat = text.replace(/\s+/g, " ");
+  const start = Math.max(0, idx - 70);
+  const end = Math.min(flat.length, idx + len + 90);
+  return (start > 0 ? "…" : "") + flat.slice(start, end).trim() + (end < flat.length ? "…" : "");
 }

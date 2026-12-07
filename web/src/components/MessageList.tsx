@@ -4,13 +4,14 @@ import { Markdown } from "./Markdown.tsx";
 import { NotesPill, Pill, ThinkingPill, ToolCallPill } from "./Pills.tsx";
 import { useLounge } from "../store.ts";
 import { wsSend } from "../ws.ts";
+import { IconBranch, IconCopy, IconEdit } from "./icons.tsx";
 
 async function copyText(text: string) {
   try {
     await navigator.clipboard.writeText(text);
-    useLounge.getState().toast("copied");
+    useLounge.getState().toast("Copied to clipboard");
   } catch {
-    useLounge.getState().toast("copy failed");
+    useLounge.getState().toast("Copy failed");
   }
 }
 
@@ -22,13 +23,15 @@ function BranchEditor({ chatId, original, onDone }: { chatId: string; original: 
   const submit = () => {
     if (!text.trim() || sending) return;
     setSending(true);
-    // One atomic server-side flow: find entry → fork → resync → prompt.
     wsSend({ t: "branch", chatId, matchText: original, message: text });
     onDone();
   };
 
   return (
-    <div className="mt-2 rounded-2xl border border-accent/40 bg-accent-soft p-2.5">
+    <div className="msg-enter mt-2 w-full max-w-[85%] rounded-2xl border border-accent/40 bg-accent-soft p-3 shadow-soft">
+      <div className="mb-2 flex items-center gap-1.5 text-[11px] font-medium text-accent">
+        <IconBranch size={12} /> Branch from this message
+      </div>
       <textarea
         autoFocus
         value={text}
@@ -43,44 +46,71 @@ function BranchEditor({ chatId, original, onDone }: { chatId: string; original: 
           if (e.key === "Escape") onDone();
         }}
       />
-      <div className="mt-1.5 flex justify-end gap-2">
-        <button onClick={onDone} className="rounded-lg px-3 py-1 text-xs text-muted hover:text-ink">
+      <div className="mt-2 flex justify-end gap-2">
+        <button onClick={onDone} className="rounded-lg px-3 py-1.5 text-[12px] text-muted hover:text-ink">
           Cancel
         </button>
-        <button onClick={submit} disabled={sending} className="rounded-lg bg-accent px-3 py-1 text-xs font-medium text-base disabled:opacity-50">
-          ⑂ Branch from here
+        <button
+          onClick={submit}
+          disabled={sending}
+          className="rounded-lg bg-accent px-3 py-1.5 text-[12px] font-semibold text-accent-ink disabled:opacity-50"
+        >
+          Branch & send
         </button>
       </div>
     </div>
   );
 }
 
-function UserMessage({ msg, chatId, editing, onEdit }: { msg: Extract<UiMessage, { kind: "user" }>; chatId: string | null; editing: boolean; onEdit: () => void }) {
+function UserMessage({
+  msg,
+  chatId,
+  editing,
+  onEdit,
+}: {
+  msg: Extract<UiMessage, { kind: "user" }>;
+  chatId: string | null;
+  editing: boolean;
+  onEdit: () => void;
+}) {
   return (
-    <div className="group flex flex-col items-end">
-      <div className="flex max-w-[85%] items-start gap-1.5">
-        <div className="flex shrink-0 flex-col gap-1 pt-1 opacity-0 transition-opacity group-hover:opacity-100">
-          <button onClick={() => void copyText(msg.text)} className="text-xs text-faint hover:text-ink" title="copy">
-            📋
+    <div className="group flex flex-col items-end msg-enter">
+      <div className="flex max-w-[85%] items-start gap-2">
+        <div className="flex shrink-0 gap-0.5 pt-1.5 opacity-0 transition-opacity group-hover:opacity-100">
+          <button onClick={() => void copyText(msg.text)} className="icon-btn h-7 w-7" title="copy">
+            <IconCopy size={13} />
           </button>
           {chatId && (
-            <button onClick={onEdit} className="text-xs text-faint hover:text-ink" title="edit — branches from here">
-              ✏️
+            <button onClick={onEdit} className="icon-btn h-7 w-7" title="edit — branches from here">
+              <IconEdit size={13} />
             </button>
           )}
         </div>
-        <div className="min-w-0 rounded-2xl rounded-br-md border border-edge bg-surface2 px-4 py-2.5 text-[15px] leading-relaxed">
+        <div className="min-w-0 rounded-[18px] rounded-br-[6px] border border-accent/20 bg-accent-soft px-4 py-2.5 text-[15px] leading-relaxed text-ink">
           {msg.images.length > 0 && (
             <div className="mb-2 flex flex-wrap gap-2">
               {msg.images.map((img, i) => (
-                <img key={i} src={`data:${img.mimeType};base64,${img.data}`} alt="" className="max-h-40 rounded-lg" />
+                <img
+                  key={i}
+                  src={`data:${img.mimeType};base64,${img.data}`}
+                  alt=""
+                  className="max-h-44 rounded-xl border border-edge"
+                />
               ))}
             </div>
           )}
           {msg.text && <div className="whitespace-pre-wrap">{msg.text}</div>}
         </div>
       </div>
-      {editing && chatId && <div className="w-full max-w-[85%]"><BranchEditor chatId={chatId} original={msg.text} onDone={onEdit} /></div>}
+      {editing && chatId && <BranchEditor chatId={chatId} original={msg.text} onDone={onEdit} />}
+    </div>
+  );
+}
+
+function Avatar() {
+  return (
+    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-gradient-to-br from-accent to-accent-strong font-display text-[17px] font-semibold text-accent-ink shadow-soft">
+      π
     </div>
   );
 }
@@ -111,28 +141,38 @@ export function AssistantMessage({
   const earlier = blocks.slice(0, lastToolIdx + 1);
 
   return (
-    <div className="group min-w-0">
-      {earlier.map((b, i) => (
-        <BlockPill key={i} block={b} results={results} />
-      ))}
-      {answerText ? (
-        <div className="flex items-start gap-1.5">
-          <div className={`min-w-0 flex-1 ${streaming ? "caret" : ""}`}>
-            <Markdown text={answerText} />
+    <div className="group flex gap-3.5 msg-enter">
+      <Avatar />
+      <div className="min-w-0 flex-1 pt-0.5">
+        {earlier.length > 0 && (
+          <div className="mb-1">
+            {earlier.map((b, i) => (
+              <BlockPill key={i} block={b} results={results} />
+            ))}
           </div>
-          {!streaming && (
-            <button
-              onClick={() => void copyText(answerText)}
-              className="shrink-0 pt-1 text-xs text-faint opacity-0 transition-opacity hover:text-ink group-hover:opacity-100"
-              title="copy answer"
-            >
-              📋
-            </button>
-          )}
-        </div>
-      ) : streaming ? (
-        <span className="dot-pulse text-accent">working…</span>
-      ) : null}
+        )}
+        {answerText ? (
+          <div className="relative">
+            <div className={streaming ? "caret" : ""}>
+              <Markdown text={answerText} />
+            </div>
+            {!streaming && (
+              <button
+                onClick={() => void copyText(answerText)}
+                className="icon-btn absolute -right-1 -top-1 h-7 w-7 opacity-0 transition-opacity group-hover:opacity-100"
+                title="copy answer"
+              >
+                <IconCopy size={13} />
+              </button>
+            )}
+          </div>
+        ) : streaming ? (
+          <span className="inline-flex items-center gap-2 pt-1 text-[13px] text-faint">
+            <span className="h-1.5 w-1.5 rounded-full bg-accent dot-pulse" />
+            working…
+          </span>
+        ) : null}
+      </div>
     </div>
   );
 }
@@ -146,16 +186,19 @@ function BlockPill({ block, results }: { block: UiBlock; results: Map<string, Ui
 
 export function NoticeMessage({ msg }: { msg: Extract<UiMessage, { kind: "notice" }> }) {
   const icon = msg.notice === "compaction" ? "🧹" : msg.notice === "branchSummary" ? "🌿" : msg.notice === "error" ? "⚠️" : "ℹ️";
+  const clean = msg.text.replace(/^[\s\p{P}\p{S}\p{M}]+/u, "");
   const label =
     msg.notice === "compaction"
-      ? "context compacted"
+      ? "Context compacted"
       : msg.notice === "branchSummary"
-        ? "branch summary"
-        : msg.text.slice(0, 80);
+        ? "Branch summary"
+        : (clean || msg.text).slice(0, 100);
   return (
-    <Pill icon={icon} label={label}>
-      {msg.text && <pre className="whitespace-pre-wrap">{msg.text.slice(0, 2000)}</pre>}
-    </Pill>
+    <div className="flex justify-center msg-enter">
+      <Pill icon={icon} label={label} tone={msg.notice === "error" ? "error" : "quiet"}>
+        {msg.text && <pre className="whitespace-pre-wrap font-mono text-[11.5px]">{msg.text.slice(0, 3000)}</pre>}
+      </Pill>
+    </div>
   );
 }
 
@@ -184,26 +227,33 @@ export function MessageList({ view, chatId }: { view: Pick<ChatView, "messages" 
   const results = resultIndex(view.messages);
   const [editingId, setEditingId] = useState<string | null>(null);
   const matchedResults = new Set(
-    view.messages.flatMap((m) => (m.kind === "assistant" ? m.blocks.filter((b) => b.type === "toolCall").map((b) => (b as any).id) : [])),
+    view.messages.flatMap((m) =>
+      m.kind === "assistant" ? m.blocks.filter((b) => b.type === "toolCall").map((b) => (b as any).id) : [],
+    ),
   );
   return (
-    <div className="mx-auto w-full max-w-3xl space-y-4 px-4 py-6">
+    <div className="mx-auto w-full max-w-3xl space-y-7 px-4 py-8 sm:px-6">
       {view.messages.map((m) => {
         switch (m.kind) {
           case "user":
-            return <UserMessage key={m.id} msg={m} chatId={chatId ?? null} editing={editingId === m.id} onEdit={() => setEditingId(editingId === m.id ? null : m.id)} />;
-          case "assistant":
             return (
-              <div key={m.id} className="min-w-0">
-                <AssistantMessage msg={m} results={results} />
-              </div>
+              <UserMessage
+                key={m.id}
+                msg={m}
+                chatId={chatId ?? null}
+                editing={editingId === m.id}
+                onEdit={() => setEditingId(editingId === m.id ? null : m.id)}
+              />
             );
+          case "assistant":
+            return <AssistantMessage key={m.id} msg={m} results={results} />;
           case "toolResult":
-            // Rendered inside its toolCall pill when matched; standalone otherwise.
             return matchedResults.has(m.toolCallId) ? null : (
-              <Pill key={m.id} icon={m.isError ? "✗" : "✓"} label={`${m.toolName} result`} tone={m.isError ? "error" : "quiet"}>
-                <pre className="whitespace-pre-wrap font-mono">{m.text.slice(0, 4000)}</pre>
-              </Pill>
+              <div key={m.id} className="pl-[46px]">
+                <Pill icon={m.isError ? "✗" : "✓"} label={`${m.toolName} result`} tone={m.isError ? "error" : "quiet"}>
+                  <pre className="whitespace-pre-wrap font-mono text-[11.5px]">{m.text.slice(0, 4000)}</pre>
+                </Pill>
+              </div>
             );
           case "notice":
             return <NoticeMessage key={m.id} msg={m} />;

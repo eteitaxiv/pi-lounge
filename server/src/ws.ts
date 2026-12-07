@@ -80,6 +80,25 @@ export function registerWs(app: FastifyInstance, manager: ChatManager) {
           case "set_thinking":
             await manager.setThinking(msg.chatId, msg.level);
             break;
+          case "set_steering_mode":
+            await manager.setSteeringMode(msg.chatId, msg.mode);
+            break;
+          case "set_auto_compaction":
+            await manager.setAutoCompaction(msg.chatId, msg.enabled);
+            break;
+          case "stats":
+            await manager.refreshStats(msg.chatId);
+            break;
+          case "tree": {
+            const { tree, leafId } = await manager.tree(msg.chatId);
+            send({ t: "tree", chatId: msg.chatId, tree, leafId });
+            break;
+          }
+          case "export_html": {
+            const path = await manager.exportHtml(msg.chatId);
+            send({ t: "export_html", chatId: msg.chatId, path });
+            break;
+          }
           case "rename":
             await manager.rename(msg.chatId, msg.name);
             break;

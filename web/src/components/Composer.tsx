@@ -1,6 +1,7 @@
-import { useRef, useState, type ClipboardEvent, type KeyboardEvent } from "react";
+import { useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import type { UiImage } from "../../../server/src/shared/protocol.ts";
 import { wsSend } from "../ws.ts";
+import { IconPaperclip, IconSend, IconStop, IconX } from "./icons.tsx";
 
 async function fileToImage(file: File): Promise<UiImage> {
   const data: string = await new Promise((resolve, reject) => {
@@ -27,6 +28,7 @@ export function Composer({
 }) {
   const [images, setImages] = useState<UiImage[]>([]);
   const [sending, setSending] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const taRef = useRef<HTMLTextAreaElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -49,59 +51,70 @@ export function Composer({
     }
   };
 
+  const addFiles = async (files: File[]) => {
+    const imgs = await Promise.all(files.filter((f) => f.type.startsWith("image/")).map(fileToImage));
+    if (imgs.length) setImages((prev) => [...prev, ...imgs]);
+  };
+
   const onPaste = async (e: ClipboardEvent) => {
     const files = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith("image/"));
     if (files.length) {
       e.preventDefault();
-      const imgs = await Promise.all(files.map(fileToImage));
-      setImages((prev) => [...prev, ...imgs]);
+      await addFiles(files);
     }
   };
 
-  const onFiles = async (files: FileList | null) => {
-    if (!files) return;
-    const imgs = await Promise.all(Array.from(files).filter((f) => f.type.startsWith("image/")).map(fileToImage));
-    setImages((prev) => [...prev, ...imgs]);
+  const onDrop = async (e: DragEvent) => {
+    e.preventDefault();
+    setDragging(false);
+    const files = Array.from(e.dataTransfer.files);
+    if (files.length) {
+      await addFiles(files);
+      return;
+    }
+    const path = e.dataTransfer.getData("text/plain");
+    if (path) setDraft(draft + (draft && !draft.endsWith("\n") ? "\n" : "") + path);
   };
 
   return (
-    <div className="safe-bottom px-3">
+    <div className="safe-bottom px-3 pb-3 pt-1 sm:px-4">
       <div className="mx-auto w-full max-w-3xl">
         {images.length > 0 && (
-          <div className="mb-2 flex flex-wrap gap-2">
+          <div className="mb-2 flex flex-wrap gap-2 px-1">
             {images.map((img, i) => (
-              <div key={i} className="group relative">
-                <img src={`data:${img.mimeType};base64,${img.data}`} alt="" className="h-16 rounded-lg border border-edge" />
+              <div key={i} className="group relative msg-enter">
+                <img
+                  src={`data:${img.mimeType};base64,${img.data}`}
+                  alt=""
+                  className="h-16 rounded-xl border border-edge object-cover shadow-soft"
+                />
                 <button
                   onClick={() => setImages((prev) => prev.filter((_, j) => j !== i))}
-                  className="absolute -right-1.5 -top-1.5 h-5 w-5 rounded-full bg-surface3 text-xs text-muted hover:text-ink"
+                  className="absolute -right-1.5 -top-1.5 flex h-5 w-5 items-center justify-center rounded-full border border-edge bg-surface3 text-muted shadow-soft transition-colors hover:text-ink"
                   aria-label="remove image"
                 >
-                  ×
+                  <IconX size={11} />
                 </button>
               </div>
             ))}
           </div>
         )}
-        <div className="flex items-end gap-2 rounded-2xl border border-edge bg-surface/80 p-2 backdrop-blur-md">
-          <button
-            onClick={() => fileRef.current?.click()}
-            className="shrink-0 rounded-xl px-2.5 py-2 text-muted transition-colors hover:bg-surface2 hover:text-ink"
-            title="attach images"
-          >
-            📎
-          </button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="image/*"
-            multiple
-            hidden
-            onChange={(e) => {
-              void onFiles(e.target.files);
-              e.target.value = "";
-            }}
-          />
+        <div
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={(e) => void onDrop(e)}
+          className={`relative rounded-[20px] border bg-surface/90 shadow-lift backdrop-blur-xl transition-colors ${
+            dragging ? "border-accent/70 bg-accent-soft" : "border-edge-strong"
+          }`}
+        >
+          {dragging && (
+            <div className="pointer-events-none absolute inset-0 z-10 flex items-center justify-center rounded-[20px] border-2 border-dashed border-accent/60 bg-base/70 text-[13px] font-medium text-accent">
+              Drop images or file paths
+            </div>
+          )}
           <textarea
             ref={taRef}
             value={draft}
@@ -109,29 +122,54 @@ export function Composer({
             onKeyDown={onKey}
             onPaste={onPaste}
             rows={1}
-            placeholder={running ? "Queue a steering message… (Enter)" : "Message pi…"}
-            className="max-h-48 min-h-[2.4rem] flex-1 resize-none bg-transparent px-1 py-2 text-[15px] leading-relaxed outline-none placeholder:text-faint"
+            placeholder={running ? "Steer the conversation…" : "Message your assistant…"}
+            className="max-h-52 min-h-[52px] w-full resize-none bg-transparent px-4 pb-1 pt-3.5 text-[15px] leading-relaxed text-ink outline-none placeholder:text-faint"
           />
-          {running ? (
+          <div className="flex items-center gap-1.5 px-2.5 pb-2.5">
             <button
-              onClick={() => wsSend({ t: "abort", chatId })}
-              className="shrink-0 rounded-xl bg-surface3 px-3.5 py-2 text-sm text-ink transition-colors hover:bg-edge"
-              title="stop"
+              onClick={() => fileRef.current?.click()}
+              className="icon-btn h-8 w-8"
+              title="attach images"
             >
-              ■
+              <IconPaperclip size={16} />
             </button>
-          ) : (
-            <button
-              onClick={() => void send()}
-              disabled={!draft.trim() && images.length === 0}
-              className="shrink-0 rounded-xl bg-accent px-3.5 py-2 text-sm font-medium text-base transition-opacity disabled:opacity-30"
-              title="send"
-            >
-              ↑
-            </button>
-          )}
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/*"
+              multiple
+              hidden
+              onChange={(e) => {
+                void addFiles(Array.from(e.target.files ?? []));
+                e.target.value = "";
+              }}
+            />
+            <span className="hidden text-[11px] text-faint sm:inline">
+              {running ? "Enter queues a steering message" : "Enter to send · Shift+Enter for a new line"}
+            </span>
+            <div className="ml-auto flex items-center gap-2">
+              {running ? (
+                <button
+                  onClick={() => wsSend({ t: "abort", chatId })}
+                  className="flex h-8 items-center gap-1.5 rounded-xl border border-edge bg-surface2 px-3 text-[12.5px] font-medium text-ink transition-colors hover:border-rose/50 hover:text-rose"
+                  title="stop"
+                >
+                  <IconStop size={12} />
+                  Stop
+                </button>
+              ) : (
+                <button
+                  onClick={() => void send()}
+                  disabled={!draft.trim() && images.length === 0}
+                  className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent text-accent-ink shadow-soft transition-all hover:brightness-105 active:scale-95 disabled:opacity-25 disabled:shadow-none"
+                  title="send"
+                >
+                  <IconSend size={15} strokeWidth={2.2} />
+                </button>
+              )}
+            </div>
+          </div>
         </div>
-        <div className="h-1" />
       </div>
     </div>
   );

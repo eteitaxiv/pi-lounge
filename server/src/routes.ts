@@ -3,6 +3,24 @@ import { readFile, readdir, stat } from "node:fs/promises";
 import { join, resolve, extname, isAbsolute } from "node:path";
 import { homedir } from "node:os";
 import type { SessionScanner } from "./sessions/scan.ts";
+import {
+  defaultRoot as knowledgeRoot,
+  tree as knowledgeTree,
+  searchFiles as knowledgeSearch,
+  readKnowledge,
+  writeKnowledge,
+  moveKnowledge,
+  deleteKnowledge,
+  KnowledgeError,
+} from "./knowledge/store.ts";
+import {
+  listSchedules,
+  runSchedule,
+  pauseSchedule,
+  resumeSchedule,
+  scheduleLogs,
+  latestSessionFor,
+} from "./schedules/store.ts";
 
 const MIME: Record<string, string> = {
   ".png": "image/png",
@@ -40,6 +58,13 @@ export function registerRoutes(app: FastifyInstance, scanner: SessionScanner) {
     return data;
   });
 
+  // Full-text search across all sessions (titles + message text).
+  app.get("/api/search", async (req) => {
+    const q = (req.query as any)?.q;
+    if (typeof q !== "string" || !q.trim()) return { hits: [] };
+    return { hits: await scanner.search(q) };
+  });
+
   app.delete("/api/session", async (req, reply) => {
     const file = (req.query as any)?.file;
     if (typeof file !== "string" || !file.endsWith(".jsonl")) {
@@ -65,6 +90,10 @@ export function registerRoutes(app: FastifyInstance, scanner: SessionScanner) {
       const ext = extname(dir).toLowerCase();
       const mime = MIME[ext] ?? "application/octet-stream";
       const buf = await readFile(dir);
+      if ((req.query as any)?.download !== undefined) {
+        const name = dir.split("/").pop() ?? "download";
+        reply.header("Content-Disposition", `attachment; filename="${name.replace(/"/g, "")}"`);
+      }
       if (mime.startsWith("text/") || mime === "image/svg+xml" || ext === ".md" || ext === ".json") {
         return reply.type(mime).send(buf.toString("utf-8"));
       }
@@ -80,5 +109,116 @@ export function registerRoutes(app: FastifyInstance, scanner: SessionScanner) {
       }))
       .sort((a, b) => (a.dir === b.dir ? a.name.localeCompare(b.name) : a.dir ? -1 : 1));
     return { path: dir, items };
+  });
+
+  // --- Knowledge Studio (plain markdown files are the truth) ---
+  const kroot = knowledgeRoot();
+  const kerr = (reply: any, err: unknown) => {
+    const msg = err instanceof Error ? err.message : String(err);
+    return reply.code(err instanceof KnowledgeError ? 400 : 500).send({ error: msg });
+  };
+
+  app.get("/api/knowledge/tree", async () => knowledgeTree(kroot));
+
+  app.get("/api/knowledge/file", async (req, reply) => {
+    const p = (req.query as any)?.path;
+    if (typeof p !== "string" || !p) return reply.code(400).send({ error: "path required" });
+    try {
+      return await readKnowledge(kroot, p);
+    } catch (err) {
+      return kerr(reply, err);
+    }
+  });
+
+  app.get("/api/knowledge/search", async (req, reply) => {
+    const q = (req.query as any)?.q;
+    if (typeof q !== "string" || !q.trim()) return { hits: [], truncated: false };
+    try {
+      return await knowledgeSearch(kroot, q);
+    } catch (err) {
+      return kerr(reply, err);
+    }
+  });
+
+  app.put("/api/knowledge/file", async (req, reply) => {
+    const body = req.body as any;
+    if (typeof body?.path !== "string" || typeof body?.content !== "string") {
+      return reply.code(400).send({ error: "path and content required" });
+    }
+    try {
+      return await writeKnowledge(kroot, body.path, body.content);
+    } catch (err) {
+      return kerr(reply, err);
+    }
+  });
+
+  app.post("/api/knowledge/move", async (req, reply) => {
+    const body = req.body as any;
+    if (typeof body?.from !== "string" || typeof body?.to !== "string") {
+      return reply.code(400).send({ error: "from and to required" });
+    }
+    try {
+      return await moveKnowledge(kroot, body.from, body.to);
+    } catch (err) {
+      return kerr(reply, err);
+    }
+  });
+
+  app.delete("/api/knowledge/file", async (req, reply) => {
+    const p = (req.query as any)?.path;
+    const confirm = (req.query as any)?.confirm === "1" || (req.query as any)?.confirm === "true";
+    if (typeof p !== "string" || !p) return reply.code(400).send({ error: "path required" });
+    try {
+      return await deleteKnowledge(kroot, p, confirm);
+    } catch (err) {
+      return kerr(reply, err);
+    }
+  });
+
+  // --- Schedules (pi-ete-scheduler store + systemd units) ---
+  app.get("/api/schedules", async () => ({ schedules: await listSchedules() }));
+
+  app.post("/api/schedules/:id/run", async (req, reply) => {
+    try {
+      await runSchedule((req.params as any).id);
+      return { ok: true };
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post("/api/schedules/:id/pause", async (req, reply) => {
+    try {
+      await pauseSchedule((req.params as any).id);
+      return { ok: true };
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.post("/api/schedules/:id/resume", async (req, reply) => {
+    try {
+      await resumeSchedule((req.params as any).id);
+      return { ok: true };
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get("/api/schedules/:id/logs", async (req, reply) => {
+    const lines = Number((req.query as any)?.lines ?? 80);
+    try {
+      return { logs: await scheduleLogs((req.params as any).id, Number.isFinite(lines) ? lines : 80) };
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get("/api/schedules/:id/session", async (req, reply) => {
+    try {
+      return { file: await latestSessionFor(scanner, (req.params as any).id) };
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
   });
 }
