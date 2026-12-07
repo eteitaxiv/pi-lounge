@@ -251,7 +251,14 @@ export function MessageList({ view, chatId }: { view: Pick<ChatView, "messages" 
             return matchedResults.has(m.toolCallId) ? null : (
               <div key={m.id} className="pl-[46px]">
                 <Pill icon={m.isError ? "✗" : "✓"} label={`${m.toolName} result`} tone={m.isError ? "error" : "quiet"}>
-                  <pre className="whitespace-pre-wrap font-mono text-[11.5px]">{m.text.slice(0, 4000)}</pre>
+                  {m.text && <pre className="whitespace-pre-wrap font-mono text-[11.5px]">{m.text.slice(0, 4000)}</pre>}
+                  {m.images.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      {m.images.map((img, i) => (
+                        <img key={i} src={`data:${img.mimeType};base64,${img.data}`} alt="" className="max-h-56 rounded-lg border border-edge" />
+                      ))}
+                    </div>
+                  )}
                 </Pill>
               </div>
             );

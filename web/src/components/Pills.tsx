@@ -1,5 +1,6 @@
-import { useState, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import type { UiBlock, UiMessage } from "../../../server/src/shared/protocol.ts";
+import { useLounge } from "../store.ts";
 import { IconChevronDown, IconChevronRight } from "./icons.tsx";
 
 /** Friendly labels — assistant-flavored tools deserve better than raw JSON. */
@@ -44,6 +45,7 @@ export function Pill({
   defaultOpen?: boolean;
 }) {
   const [open, setOpen] = useState(defaultOpen);
+  useEffect(() => setOpen(defaultOpen), [defaultOpen]);
   const toneCls =
     tone === "run"
       ? "border-accent/30 bg-accent-soft text-accent"
@@ -78,14 +80,24 @@ function runningIcon() {
 }
 
 export function ToolCallPill({ block, result }: { block: Extract<UiBlock, { type: "toolCall" }>; result?: UiMessage }) {
+  const toolsOpen = useLounge((s) => s.prefs.toolsOpen);
   const isError = block.status === "error" || (result && result.kind === "toolResult" && result.isError);
   const tone = block.status === "running" ? "run" : isError ? "error" : "quiet";
   const { icon, label } = toolLabel(block.name);
   const statusIcon = block.status === "running" ? runningIcon() : isError ? "✗" : "✓";
   const resText = result && result.kind === "toolResult" ? result.text : undefined;
+  const resImages = result && result.kind === "toolResult" ? result.images : undefined;
   return (
-    <Pill icon={icon} label={label} tone={tone}>
-      <div className="space-y-3">
+    <div>
+      {resImages && resImages.length > 0 && (
+        <div className="my-1.5 flex flex-wrap gap-2">
+          {resImages.map((img, i) => (
+            <img key={i} src={`data:${img.mimeType};base64,${img.data}`} alt="" className="max-h-64 rounded-xl border border-edge shadow-soft" />
+          ))}
+        </div>
+      )}
+      <Pill icon={icon} label={label} tone={tone} defaultOpen={toolsOpen}>
+        <div className="space-y-3">
         <div className="flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-faint">
           {statusIcon}
           <span>{block.name}</span>
@@ -94,7 +106,7 @@ export function ToolCallPill({ block, result }: { block: Extract<UiBlock, { type
           <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-faint">Arguments</div>
           <pre className="whitespace-pre-wrap font-mono text-[11.5px]">{JSON.stringify(block.args, null, 2)}</pre>
         </div>
-        {resText !== undefined && (
+        {resText !== undefined && resText !== "" && (
           <div>
             <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-faint">
               Result {isError ? "· error" : ""}
@@ -102,25 +114,28 @@ export function ToolCallPill({ block, result }: { block: Extract<UiBlock, { type
             <pre className="whitespace-pre-wrap font-mono text-[11.5px]">{resText.slice(0, 6000)}</pre>
           </div>
         )}
-      </div>
-    </Pill>
+        </div>
+      </Pill>
+    </div>
   );
 }
 
 export function ThinkingPill({ thinking, redacted }: { thinking: string; redacted?: boolean }) {
+  const thinkingOpen = useLounge((s) => s.prefs.thinkingOpen);
   if (redacted || !thinking.trim()) {
     return <Pill icon="💭" label="Reasoned privately" />;
   }
   return (
-    <Pill icon="💭" label={`Thought${thinking.length > 400 ? " at length" : ""}`}>
+    <Pill icon="💭" label={`Thought${thinking.length > 400 ? " at length" : ""}`} defaultOpen={thinkingOpen}>
       <pre className="whitespace-pre-wrap font-mono text-[11.5px]">{thinking}</pre>
     </Pill>
   );
 }
 
 export function NotesPill({ text }: { text: string }) {
+  const notesOpen = useLounge((s) => s.prefs.notesOpen);
   return (
-    <Pill icon="📝" label="Working notes">
+    <Pill icon="📝" label="Working notes" defaultOpen={notesOpen}>
       <div className="prose-lounge !text-[12.5px] text-muted">
         <Markdown text={text} />
       </div>

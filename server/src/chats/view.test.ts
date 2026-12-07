@@ -97,6 +97,30 @@ test("assembles tool calls and patches status from toolResult", () => {
   assert.equal(tr.isError, false);
 });
 
+test("tool results keep image blocks for the renderer", () => {
+  const asm = new ChatViewAssembler();
+  run(asm, [
+    {
+      type: "message_end",
+      message: {
+        role: "toolResult",
+        toolCallId: "call_img",
+        toolName: "codemode",
+        content: [
+          { type: "text", text: "here is the image" },
+          { type: "image", data: "QUJD", mimeType: "image/png" },
+        ],
+        timestamp: 1,
+      },
+    },
+  ]);
+  const m = asm.messages[0] as any;
+  assert.equal(m.kind, "toolResult");
+  assert.equal(m.text, "here is the image");
+  assert.equal(m.images.length, 1);
+  assert.deepEqual(m.images[0], { data: "QUJD", mimeType: "image/png" });
+});
+
 test("thinking blocks accumulate and finalize with authoritative content", () => {
   const asm = new ChatViewAssembler();
   run(asm, [

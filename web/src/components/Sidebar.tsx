@@ -18,6 +18,7 @@ import {
   IconPin,
   IconPlus,
   IconSearch,
+  IconSettings,
   IconSun,
 } from "./icons.tsx";
 
@@ -136,6 +137,16 @@ export function Sidebar() {
           title={connected ? "Connected" : "Reconnecting…"}
         />
         <div className="ml-auto flex items-center gap-0.5">
+          <button
+            onClick={() => {
+              setAppView("settings");
+              closeOnMobile();
+            }}
+            className={`icon-btn h-8 w-8 ${appView === "settings" ? "active" : ""}`}
+            title="settings"
+          >
+            <IconSettings size={15} />
+          </button>
           <button onClick={toggleTheme} className="icon-btn h-8 w-8" title="toggle theme">
             {theme === "dark" ? <IconSun size={15} /> : <IconMoon size={15} />}
           </button>

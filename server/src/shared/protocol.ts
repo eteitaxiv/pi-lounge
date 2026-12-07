@@ -24,7 +24,16 @@ export type UiMessage =
       usage: any | null;
       timestamp: number;
     }
-  | { kind: "toolResult"; id: string; toolCallId: string; toolName: string; text: string; isError: boolean; timestamp: number }
+  | {
+      kind: "toolResult";
+      id: string;
+      toolCallId: string;
+      toolName: string;
+      text: string;
+      images: UiImage[];
+      isError: boolean;
+      timestamp: number;
+    }
   | { kind: "notice"; id: string; notice: "compaction" | "branchSummary" | "info" | "error"; text: string; timestamp: number };
 
 export interface StreamingPartial {
@@ -100,6 +109,8 @@ export interface ChatUpdate {
   /** Patch a toolCall block's status inside a previously appended message. */
   toolStatus?: { messageId: string; toolCallId: string; status: "ok" | "error" };
   patch?: Partial<ChatMeta>;
+  /** Extension dialog answered/dismissed — remove it from the client. */
+  uiDone?: string;
   removed?: string; // message id removed (e.g. queue cleared)
 }
 
@@ -113,6 +124,12 @@ export interface SessionSummary {
   title: string | null;
   messageCount: number;
   pinned: boolean;
+}
+
+export interface UiPrefs {
+  notesOpen: boolean;
+  thinkingOpen: boolean;
+  toolsOpen: boolean;
 }
 
 export interface SearchHit {

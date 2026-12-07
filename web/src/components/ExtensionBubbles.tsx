@@ -1,6 +1,7 @@
 import type { ExtensionUiRequest } from "../../../server/src/shared/protocol.ts";
 import { useState } from "react";
 import { wsSend } from "../ws.ts";
+import { useLounge } from "../store.ts";
 import { IconSparkles } from "./icons.tsx";
 
 /**
@@ -19,7 +20,12 @@ export function ExtensionBubbles({ chatId, requests }: { chatId: string; request
 
 function ExtensionBubble({ chatId, request }: { chatId: string; request: ExtensionUiRequest }) {
   const [value, setValue] = useState(request.prefill ?? "");
-  const respond = (response: any) => wsSend({ t: "ui_response", chatId, id: request.id, response });
+  const respond = (response: any) => {
+    // Retire the card immediately; the server also broadcasts uiDone so
+    // other tabs/devices drop it too.
+    useLounge.getState().resolveExtensionUi(chatId, request.id);
+    wsSend({ t: "ui_response", chatId, id: request.id, response });
+  };
 
   return (
     <div className="msg-enter mx-auto w-full max-w-lg rounded-2xl border border-accent/35 bg-accent-soft p-4 shadow-glow">
@@ -30,7 +36,7 @@ function ExtensionBubble({ chatId, request }: { chatId: string; request: Extensi
       {request.message && <div className="mb-3 text-[13px] leading-relaxed text-muted">{request.message}</div>}
 
       {request.method === "select" && (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {(request.options ?? []).map((opt) => (
             <button
               key={opt}
@@ -40,6 +46,12 @@ function ExtensionBubble({ chatId, request }: { chatId: string; request: Extensi
               {opt}
             </button>
           ))}
+          <button
+            onClick={() => respond({ cancelled: true })}
+            className="rounded-xl px-3 py-2 text-[12px] text-faint transition-colors hover:text-muted"
+          >
+            Dismiss
+          </button>
         </div>
       )}
 
@@ -56,6 +68,12 @@ function ExtensionBubble({ chatId, request }: { chatId: string; request: Extensi
             className="rounded-xl border border-edge bg-surface px-4 py-2 text-[13px] text-muted hover:text-ink"
           >
             No
+          </button>
+          <button
+            onClick={() => respond({ cancelled: true })}
+            className="rounded-xl px-3 py-2 text-[12px] text-faint transition-colors hover:text-muted"
+          >
+            Dismiss
           </button>
         </div>
       )}

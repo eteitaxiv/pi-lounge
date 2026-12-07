@@ -12,6 +12,7 @@ import { SearchPalette } from "./components/SearchPalette.tsx";
 import { NewChatDialog } from "./components/NewChatDialog.tsx";
 import { KnowledgeView } from "./views/KnowledgeView.tsx";
 import { SchedulesView } from "./views/SchedulesView.tsx";
+import { SettingsView } from "./views/SettingsView.tsx";
 import { IconBook, IconChat, IconClock, IconLogo, IconPlus } from "./components/icons.tsx";
 
 function useIsMobile() {
@@ -167,6 +168,7 @@ export default function App() {
     useLounge.getState().setTheme(initialTheme());
     startWs();
     void useLounge.getState().refreshSessions();
+    void useLounge.getState().loadPrefs();
     fetchHealth()
       .then((h) => useLounge.getState().setDefaultWorkspace(h.workspace))
       .catch(() => {});
@@ -234,14 +236,21 @@ export default function App() {
           <KnowledgeView />
         ) : appView === "schedules" ? (
           <SchedulesView />
+        ) : appView === "settings" ? (
+          <SettingsView />
         ) : view ? (
           <>
             <ScrollArea scrollKey={scrollKey}>
               <MessageList view={view} chatId={view.chatId} />
-              <div className="px-4 pb-4">
-                <ExtensionBubbles chatId={view.chatId} requests={view.extensionUi} />
-              </div>
             </ScrollArea>
+            {view.extensionUi.length > 0 && (
+              <div className="fixed inset-0 z-[90] flex items-center justify-center p-4">
+                <div className="absolute inset-0 bg-black/60 backdrop-blur-sm fade-in" />
+                <div className="relative max-h-[78vh] w-full max-w-lg overflow-y-auto rounded-2xl">
+                  <ExtensionBubbles chatId={view.chatId} requests={view.extensionUi} />
+                </div>
+              </div>
+            )}
             {view.error && <div className="px-4 pb-1 text-center text-[12px] text-rose">{view.error}</div>}
             <Composer chatId={view.chatId} running={view.running} draft={drafts[view.chatId] ?? ""} setDraft={setDraft(view.chatId)} />
           </>

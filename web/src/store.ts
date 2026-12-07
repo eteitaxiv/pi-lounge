@@ -8,6 +8,7 @@ import type {
   SessionSummary,
   TreeNode,
   UiMessage,
+  UiPrefs,
 } from "../../server/src/shared/protocol.ts";
 import { saveDefaultWorkspace, setPinned } from "./api.ts";
 
@@ -17,7 +18,7 @@ export interface HistoricalView {
 }
 
 export type Theme = "dark" | "light";
-export type AppView = "chats" | "knowledge" | "schedules";
+export type AppView = "chats" | "knowledge" | "schedules" | "settings";
 
 export function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;
@@ -55,6 +56,7 @@ interface LoungeState {
   toasts: { id: number; text: string }[];
   defaultWorkspace: string | null;
   theme: Theme;
+  prefs: UiPrefs;
   // request/response payloads (settings popover, branching, tree, export)
   modelsPayload: { chatId: string; models: any[] } | null;
   thinkingLevelsPayload: { chatId: string; levels: string[] } | null;
@@ -78,6 +80,9 @@ interface LoungeState {
   setDefaultWorkspace: (ws: string) => void;
   saveWorkspace: (ws: string) => Promise<void>;
   pinSession: (file: string, pinned: boolean) => Promise<void>;
+  loadPrefs: () => Promise<void>;
+  setPref: (key: keyof UiPrefs, value: boolean) => Promise<void>;
+  resolveExtensionUi: (chatId: string, id: string) => void;
   setTheme: (t: Theme) => void;
   toggleTheme: () => void;
 }
@@ -131,6 +136,7 @@ export const useLounge = create<LoungeState>((set, get) => ({
   toasts: [],
   defaultWorkspace: null,
   theme: "dark",
+  prefs: { notesOpen: false, thinkingOpen: false, toolsOpen: false },
   modelsPayload: null,
   thinkingLevelsPayload: null,
   forkListPayload: null,
@@ -162,6 +168,50 @@ export const useLounge = create<LoungeState>((set, get) => ({
     await get().refreshSessions();
   },
 
+  loadPrefs: async () => {
+    try {
+      const res = await fetch("/api/settings");
+      const data = await res.json();
+      const ui = data?.ui ?? {};
+      set({
+        prefs: {
+          notesOpen: !!ui.notesOpen,
+          thinkingOpen: !!ui.thinkingOpen,
+          toolsOpen: !!ui.toolsOpen,
+        },
+        ...(typeof data?.defaultWorkspace === "string" ? { defaultWorkspace: data.defaultWorkspace } : {}),
+      });
+    } catch {
+      /* keep defaults */
+    }
+  },
+
+  setPref: async (key, value) => {
+    const prev = get().prefs;
+    set({ prefs: { ...prev, [key]: value } });
+    try {
+      await fetch("/api/settings", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ui: { [key]: value } }),
+      });
+    } catch {
+      set({ prefs: prev });
+      get().toast("Could not save setting");
+    }
+  },
+
+  resolveExtensionUi: (chatId, id) => {
+    const view = get().views[chatId];
+    if (!view) return;
+    set({
+      views: {
+        ...get().views,
+        [chatId]: { ...view, extensionUi: view.extensionUi.filter((r) => r.id !== id) },
+      },
+    });
+  },
+
   setAppView: (v) => set({ appView: v }),
 
   applyServerMessage: (msg) => {
@@ -189,6 +239,8 @@ export const useLounge = create<LoungeState>((set, get) => ({
         if (u.patch?.running !== undefined) trackRunning(msg.chatId, u.patch.running, get().toast);
         let messages = view.messages;
         let streaming = view.streaming;
+        let extensionUi = view.extensionUi;
+        if (u.uiDone) extensionUi = extensionUi.filter((r) => r.id !== u.uiDone);
         if (u.append) messages = [...messages, u.append];
         if (u.streaming !== undefined) streaming = u.streaming;
         if (u.toolStatus) {
@@ -209,6 +261,7 @@ export const useLounge = create<LoungeState>((set, get) => ({
               ...view,
               messages,
               streaming,
+              extensionUi,
               ...(u.patch ?? {}),
             },
           },

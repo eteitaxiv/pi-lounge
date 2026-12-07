@@ -7,10 +7,21 @@ import { readFile, writeFile, mkdir, rename } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { homedir } from "node:os";
 
+export interface UiPrefs {
+  /** Keep working-notes pills expanded. */
+  notesOpen?: boolean;
+  /** Keep thinking pills expanded. */
+  thinkingOpen?: boolean;
+  /** Keep tool-call pills expanded. */
+  toolsOpen?: boolean;
+}
+
 export interface LoungeSettings {
   defaultWorkspace?: string;
   /** Session file paths, in pin order. */
   pins?: string[];
+  /** Cross-device UI preferences. */
+  ui?: UiPrefs;
 }
 
 const FILE = process.env.LOUNGE_SETTINGS ?? join(homedir(), ".pi", "agent", "lounge-settings.json");

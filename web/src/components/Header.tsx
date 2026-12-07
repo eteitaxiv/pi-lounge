@@ -1,7 +1,6 @@
 import type { SessionStats } from "../../../server/src/shared/protocol.ts";
 import { useLounge } from "../store.ts";
-import { IconPanelLeft, IconPanelRight } from "./icons.tsx";
-import { SettingsPopover } from "./SettingsPopover.tsx";
+import { IconPanelLeft, IconPanelRight, IconSettings } from "./icons.tsx";
 import { ChatMenu } from "./ChatMenu.tsx";
 
 function ContextMeter({ stats }: { stats: SessionStats }) {
@@ -38,7 +37,7 @@ function ContextMeter({ stats }: { stats: SessionStats }) {
 }
 
 export function Header() {
-  const { leftOpen, rightOpen, toggleLeft, toggleRight, activeChatId, views, history, appView } = useLounge();
+  const { leftOpen, rightOpen, toggleLeft, toggleRight, activeChatId, views, history, appView, setAppView } = useLounge();
   const view = activeChatId ? views[activeChatId] : null;
 
   const title =
@@ -46,7 +45,9 @@ export function Header() {
       ? "Knowledge"
       : appView === "schedules"
         ? "Schedules"
-        : (view?.title ?? view?.sessionName ?? history?.summary.title ?? "New chat");
+        : appView === "settings"
+          ? "Settings"
+          : (view?.title ?? view?.sessionName ?? history?.summary.title ?? "New chat");
   const running = view?.running ?? false;
 
   return (
@@ -77,15 +78,21 @@ export function Header() {
           {view.thinkingLevel && view.thinkingLevel !== "off" ? ` · ${view.thinkingLevel}` : ""}
         </span>
       )}
-      {activeChatId && appView === "chats" && <SettingsPopover chatId={activeChatId} />}
+      {appView === "chats" && (
+        <button onClick={() => setAppView("settings")} className="icon-btn" title="settings">
+          <IconSettings size={16} />
+        </button>
+      )}
       {(view || history) && appView === "chats" && <ChatMenu variant={view ? "live" : "history"} />}
-      <button
-        onClick={toggleRight}
-        className={`icon-btn ${rightOpen ? "text-muted" : ""}`}
-        title="workspace files"
-      >
-        <IconPanelRight size={17} />
-      </button>
+      {appView === "chats" && (
+        <button
+          onClick={toggleRight}
+          className={`icon-btn ${rightOpen ? "text-muted" : ""}`}
+          title="workspace files"
+        >
+          <IconPanelRight size={17} />
+        </button>
+      )}
     </header>
   );
 }

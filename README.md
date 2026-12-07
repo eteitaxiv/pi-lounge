@@ -25,6 +25,10 @@ using pi as a **personal assistant and companion harness**, not a coding IDE.
   folder, drag files into folders, rename, move, delete, download,
   drag-to-attach. Mutations stay inside your home folder and refuse
   credential/state directories.
+- **Settings page** for appearance, chat display (keep working notes /
+  thinking / tool calls open), default workspace, and the active chat's
+  model, thinking, steering, auto-compaction and stats. Question dialogs
+  retire on answer and tool-result images render inline.
 - **PWA from day one.** Installable, safe-area aware, mobile-first; a phone
   never opens into a full-screen sidebar overlay.
 - **No auth, by design.** Private-network product (loopback or tailnet).
@@ -36,7 +40,7 @@ using pi as a **personal assistant and companion harness**, not a coding IDE.
 npm install
 npm run build        # builds the web frontend
 npm start            # serves app + API
-npm test             # 28 unit tests
+npm test             # 30 unit tests
 ```
 
 Environment: `LOUNGE_HOST` (default `127.0.0.1`), `LOUNGE_PORT`

@@ -344,6 +344,9 @@ export class ChatManager {
     const c = this.chats.get(chatId);
     if (!c) return;
     c.extensionUi = c.extensionUi.filter((r) => r.id !== id);
+    // Tell every attached client the card is retired — otherwise answered
+    // questions linger and swallow clicks meant for the next question.
+    this.emitUpdate(chatId, { uiDone: id });
     c.child.sendRaw({ type: "extension_ui_response", id, ...response });
   }
 

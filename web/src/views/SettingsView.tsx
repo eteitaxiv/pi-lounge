@@ -1,0 +1,256 @@
+import { useEffect, useState } from "react";
+import { useLounge } from "../store.ts";
+import { wsSend } from "../ws.ts";
+import { IconCheck, IconMoon, IconSettings, IconSun } from "../components/icons.tsx";
+
+/** Settings — a real page, not a transparent popover. */
+export function SettingsView() {
+  const { theme, setTheme, prefs, setPref, defaultWorkspace, saveWorkspace, activeChatId, views, modelsPayload, thinkingLevelsPayload, toast } =
+    useLounge();
+  const [ws, setWs] = useState(defaultWorkspace ?? "");
+  const [wsSaved, setWsSaved] = useState(false);
+  const view = activeChatId ? views[activeChatId] : null;
+
+  useEffect(() => {
+    setWs(defaultWorkspace ?? "");
+  }, [defaultWorkspace]);
+
+  useEffect(() => {
+    if (!activeChatId) return;
+    wsSend({ t: "models", chatId: activeChatId });
+    wsSend({ t: "thinking_levels", chatId: activeChatId });
+    wsSend({ t: "stats", chatId: activeChatId });
+  }, [activeChatId]);
+
+  const models = modelsPayload?.chatId === activeChatId ? modelsPayload.models : null;
+  const levels = thinkingLevelsPayload?.chatId === activeChatId ? thinkingLevelsPayload.levels : null;
+  const stats = view?.stats;
+
+  const saveWs = async () => {
+    if (!ws.trim()) return;
+    try {
+      await saveWorkspace(ws.trim());
+      setWsSaved(true);
+      toast("Default workspace saved");
+      setTimeout(() => setWsSaved(false), 1800);
+    } catch (e: any) {
+      toast(e.message ?? "could not save");
+    }
+  };
+
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto max-w-3xl px-5 py-8">
+        <div className="mb-6 flex items-center gap-3">
+          <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-edge bg-surface text-accent">
+            <IconSettings size={19} />
+          </span>
+          <div>
+            <h2 className="font-display text-[26px] font-medium tracking-[-0.01em] text-ink">Settings</h2>
+            <p className="mt-0.5 text-[13px] text-muted">Make the room yours. Preferences sync across your devices.</p>
+          </div>
+        </div>
+
+        <div className="space-y-4">
+          <Card title="Appearance" description="One room, two lights.">
+            <div className="flex gap-2">
+              <Choice active={theme === "dark"} onClick={() => setTheme("dark")} icon={<IconMoon size={14} />} label="Dark" />
+              <Choice active={theme === "light"} onClick={() => setTheme("light")} icon={<IconSun size={14} />} label="Light" />
+            </div>
+          </Card>
+
+          <Card title="Chat display" description="How much of the assistant's working you see by default. You can still toggle any pill individually.">
+            <div className="divide-y divide-edge">
+              <ToggleRow
+                label="Working notes always open"
+                sub="Text the assistant writes between tool calls"
+                value={prefs.notesOpen}
+                onChange={(v) => void setPref("notesOpen", v)}
+              />
+              <ToggleRow
+                label="Thinking always open"
+                sub="Reasoning blocks, when the model shares them"
+                value={prefs.thinkingOpen}
+                onChange={(v) => void setPref("thinkingOpen", v)}
+              />
+              <ToggleRow
+                label="Tool calls always open"
+                sub="Arguments and results of every tool call"
+                value={prefs.toolsOpen}
+                onChange={(v) => void setPref("toolsOpen", v)}
+              />
+            </div>
+          </Card>
+
+          <Card title="Default workspace" description="Where the big New Chat button starts. The folder button beside it can override per chat.">
+            <div className="flex flex-col gap-2 sm:flex-row">
+              <input
+                value={ws}
+                onChange={(e) => setWs(e.target.value)}
+                placeholder="~/Workspace"
+                className="h-10 min-w-0 flex-1 rounded-xl border border-edge bg-surface px-3 text-[13px] text-ink outline-none focus:border-accent/50"
+              />
+              <button
+                onClick={() => void saveWs()}
+                className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-accent px-4 text-[13px] font-semibold text-accent-ink"
+              >
+                {wsSaved ? <IconCheck size={14} /> : null}
+                {wsSaved ? "Saved" : "Save"}
+              </button>
+            </div>
+          </Card>
+
+          <Card
+            title="Active chat"
+            description={view ? "Model and behavior for the conversation you have open." : "Open a chat to change its model and behavior."}
+          >
+            {!view && <div className="text-[12.5px] text-faint">No live chat selected.</div>}
+            {view && (
+              <div className="space-y-5">
+                <div>
+                  <Label>Model</Label>
+                  {!models && <div className="text-[12px] text-faint">loading…</div>}
+                  <div className="grid gap-1 sm:grid-cols-2">
+                    {models?.map((m: any) => (
+                      <button
+                        key={`${m.provider}/${m.id}`}
+                        onClick={() => wsSend({ t: "set_model", chatId: view.chatId, provider: m.provider, modelId: m.id })}
+                        className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-[12.5px] transition-colors ${
+                          view.model?.id === m.id
+                            ? "border-accent/50 bg-accent-soft text-ink"
+                            : "border-edge bg-surface text-muted hover:border-edge-strong hover:text-ink"
+                        }`}
+                      >
+                        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${view.model?.id === m.id ? "bg-accent" : "bg-transparent"}`} />
+                        <span className="truncate">{m.name ?? m.id}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <Label>Thinking</Label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {levels?.map((l) => (
+                      <Chip key={l} active={view.thinkingLevel === l} onClick={() => wsSend({ t: "set_thinking", chatId: view.chatId, level: l })}>
+                        {l}
+                      </Chip>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <Label>Steering</Label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(["one-at-a-time", "all"] as const).map((mode) => (
+                      <Chip
+                        key={mode}
+                        active={(view.steeringMode ?? "one-at-a-time") === mode}
+                        onClick={() => wsSend({ t: "set_steering_mode", chatId: view.chatId, mode })}
+                      >
+                        {mode}
+                      </Chip>
+                    ))}
+                  </div>
+                </div>
+
+                <ToggleRow
+                  label="Auto-compaction"
+                  sub="Compact the context automatically as it fills"
+                  value={view.autoCompaction ?? true}
+                  onChange={(v) => wsSend({ t: "set_auto_compaction", chatId: view.chatId, enabled: v })}
+                />
+
+                {stats && (
+                  <div className="grid grid-cols-2 gap-3 rounded-2xl border border-edge bg-surface p-4 sm:grid-cols-4">
+                    <Stat label="Messages" value={String(stats.totalMessages)} />
+                    <Stat label="Tool calls" value={String(stats.toolCalls)} />
+                    <Stat label="Tokens" value={formatTokens(stats.tokens.total)} />
+                    <Stat label="Cost" value={stats.cost > 0 ? `$${stats.cost.toFixed(3)}` : "—"} />
+                  </div>
+                )}
+              </div>
+            )}
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Card({ title, description, children }: { title: string; description: string; children: React.ReactNode }) {
+  return (
+    <section className="card p-5">
+      <h3 className="text-[14.5px] font-semibold text-ink">{title}</h3>
+      <p className="mt-1 text-[12.5px] leading-relaxed text-muted">{description}</p>
+      <div className="mt-4">{children}</div>
+    </section>
+  );
+}
+
+function Label({ children }: { children: React.ReactNode }) {
+  return <div className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-faint">{children}</div>;
+}
+
+function Choice({ active, onClick, icon, label }: { active: boolean; onClick: () => void; icon: React.ReactNode; label: string }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`flex items-center gap-2 rounded-xl border px-4 py-2 text-[13px] transition-colors ${
+        active ? "border-accent/50 bg-accent-soft text-ink" : "border-edge bg-surface text-muted hover:text-ink"
+      }`}
+    >
+      {icon}
+      {label}
+    </button>
+  );
+}
+
+function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      onClick={onClick}
+      className={`rounded-full border px-3 py-1.5 text-[12px] transition-colors ${
+        active ? "border-accent/50 bg-accent-soft text-accent" : "border-edge bg-surface text-muted hover:text-ink"
+      }`}
+    >
+      {children}
+    </button>
+  );
+}
+
+function ToggleRow({ label, sub, value, onChange }: { label: string; sub: string; value: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <div className="flex items-center justify-between gap-4 py-3 first:pt-0 last:pb-0">
+      <div className="min-w-0">
+        <div className="text-[13px] font-medium text-ink">{label}</div>
+        <div className="mt-0.5 text-[11.5px] text-faint">{sub}</div>
+      </div>
+      <button
+        onClick={() => onChange(!value)}
+        className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${value ? "bg-accent" : "bg-surface3"}`}
+        role="switch"
+        aria-checked={value}
+      >
+        <span
+          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${value ? "left-[22px]" : "left-0.5"}`}
+        />
+      </button>
+    </div>
+  );
+}
+
+function Stat({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <div className="text-[16px] font-semibold tabular-nums text-ink">{value}</div>
+      <div className="mt-0.5 text-[10px] uppercase tracking-[0.07em] text-faint">{label}</div>
+    </div>
+  );
+}
+
+function formatTokens(n: number): string {
+  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`;
+  if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`;
+  return String(n);
+}

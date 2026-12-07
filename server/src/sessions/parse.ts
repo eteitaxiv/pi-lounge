@@ -142,13 +142,14 @@ export function branchToMessages(branch: SessionEntry[]): UiMessage[] {
         break;
       }
       case "toolResult": {
-        const { text } = textFromContent(msg.content);
+        const { text, images } = textFromContent(msg.content);
         messages.push({
           kind: "toolResult",
           id: uid(),
           toolCallId: msg.toolCallId,
           toolName: msg.toolName,
           text,
+          images,
           isError: !!msg.isError,
           timestamp: msg.timestamp ?? ts,
         });

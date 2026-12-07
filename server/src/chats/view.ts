@@ -210,13 +210,14 @@ export class ChatViewAssembler {
         return { streaming: null, append: m };
       }
       case "toolResult": {
-        const { text } = textFromContent(msg.content);
+        const { text, images } = textFromContent(msg.content);
         const m: UiMessage = {
           kind: "toolResult",
           id: nextId(),
           toolCallId: msg.toolCallId,
           toolName: msg.toolName,
           text,
+          images,
           isError: !!msg.isError,
           timestamp: msg.timestamp ?? Date.now(),
         };

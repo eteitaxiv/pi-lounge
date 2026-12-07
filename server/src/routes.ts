@@ -56,17 +56,27 @@ export function registerRoutes(app: FastifyInstance, scanner: SessionScanner, ma
   app.get("/api/settings", async () => ({
     defaultWorkspace: manager.workspace,
     pins: getSettings().pins ?? [],
+    ui: getSettings().ui ?? {},
   }));
 
   app.post("/api/settings", async (req, reply) => {
-    const ws = (req.body as any)?.defaultWorkspace;
-    if (typeof ws !== "string" || !ws.trim()) return reply.code(400).send({ error: "defaultWorkspace required" });
-    const full = expand(ws.trim());
-    const st = await stat(full).catch(() => null);
-    if (!st?.isDirectory()) return reply.code(400).send({ error: "that folder does not exist" });
-    manager.setDefaultWorkspace(full);
-    await updateSettings({ defaultWorkspace: full });
-    return { defaultWorkspace: full };
+    const body = req.body as any;
+    const patch: { defaultWorkspace?: string; ui?: Record<string, unknown> } = {};
+    if (typeof body?.defaultWorkspace === "string" && body.defaultWorkspace.trim()) {
+      const full = expand(body.defaultWorkspace.trim());
+      const st = await stat(full).catch(() => null);
+      if (!st?.isDirectory()) return reply.code(400).send({ error: "that folder does not exist" });
+      manager.setDefaultWorkspace(full);
+      patch.defaultWorkspace = full;
+    }
+    if (body?.ui && typeof body.ui === "object") {
+      patch.ui = { ...(getSettings().ui ?? {}), ...body.ui };
+    }
+    if (!patch.defaultWorkspace && !patch.ui) {
+      return reply.code(400).send({ error: "nothing to update" });
+    }
+    await updateSettings(patch);
+    return { defaultWorkspace: manager.workspace, ui: getSettings().ui ?? {} };
   });
 
   app.post("/api/pins", async (req, reply) => {
