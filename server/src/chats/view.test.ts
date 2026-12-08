@@ -139,6 +139,31 @@ test("thinking blocks accumulate and finalize with authoritative content", () =>
   assert.equal(a.blocks[1].text, "Done");
 });
 
+test("streaming recovers if message_start was missed mid-turn", () => {
+  const asm = new ChatViewAssembler();
+  const updates = run(asm, [
+    { type: "agent_start" },
+    { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "recovered" } },
+  ]);
+  assert.ok(asm.streaming);
+  assert.equal(asm.streaming!.blocks[0].type, "text");
+  assert.equal((asm.streaming!.blocks[0] as any).text, "recovered");
+  assert.ok(updates.some((u) => u.streaming));
+});
+
+test("agent_settled clears a half-finished stream (abort without message_end)", () => {
+  const asm = new ChatViewAssembler();
+  const updates = run(asm, [
+    { type: "agent_start" },
+    { type: "message_start", message: { role: "assistant", content: [] } },
+    { type: "message_update", assistantMessageEvent: { type: "text_delta", contentIndex: 0, delta: "partial" } },
+    { type: "agent_settled", aborted: true },
+  ]);
+  assert.equal(asm.streaming, null);
+  assert.equal(updates.at(-1).streaming, null);
+  assert.equal(asm.meta.running, false);
+});
+
 test("queue_update and session_info_changed patch meta", () => {
   const asm = new ChatViewAssembler();
   const updates = run(asm, [

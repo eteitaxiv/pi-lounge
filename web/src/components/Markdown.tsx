@@ -1,4 +1,4 @@
-import { memo, useEffect, useState, type ComponentPropsWithoutRef } from "react";
+import { isValidElement, memo, useEffect, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -78,6 +78,16 @@ function Mermaid({ chart }: { chart: string }) {
   );
 }
 
+/** Flatten React children back to the text the user actually sees. */
+function nodeText(node: ReactNode): string {
+  if (node === null || node === undefined || typeof node === "boolean") return "";
+  if (typeof node === "string") return node;
+  if (typeof node === "number") return String(node);
+  if (Array.isArray(node)) return node.map(nodeText).join("");
+  if (isValidElement(node)) return nodeText((node.props as any).children);
+  return "";
+}
+
 function CopyButton({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   return (
@@ -106,7 +116,9 @@ const components = {
     const child = Array.isArray(children) ? children[0] : children;
     const className: string = child?.props?.className ?? "";
     const lang = /language-(\w+)/.exec(className)?.[1];
-    const text = String(child?.props?.children ?? "").replace(/\n$/, "");
+    // rehype-highlight turns the code into nested <span> elements; String()
+    // on that tree is where the old "[object Object]" copies came from.
+    const text = nodeText(child?.props?.children).replace(/\n$/, "");
     if (lang === "mermaid") return <Mermaid chart={text} />;
     return (
       <div className="codeblock">

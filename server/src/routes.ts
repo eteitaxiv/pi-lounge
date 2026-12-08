@@ -6,6 +6,8 @@ import type { SessionScanner } from "./sessions/scan.ts";
 import type { ChatManager } from "./chats/manager.ts";
 import { getSettings, isPinned, updateSettings } from "./settings.ts";
 import { deletePath, makeDir, movePath, uploadFile } from "./fs/ops.ts";
+import { listFiles, searchEntries } from "./fs/fileindex.ts";
+import { listSkills, setSkillDisabled } from "./skills/store.ts";
 import { forgetMemory, memoryStats, recallMemories, recentMemories, sleepMemory } from "./memory/store.ts";
 import {
   clockInfo,
@@ -175,6 +177,19 @@ export function registerRoutes(app: FastifyInstance, scanner: SessionScanner, ma
     return { path: dir, items };
   });
 
+  // Workspace file index for @-mentions (home-confined, cached, read-only).
+  app.get("/api/files", async (req, reply) => {
+    const cwd = (req.query as any)?.cwd;
+    const q = String((req.query as any)?.q ?? "").slice(0, 500);
+    if (typeof cwd !== "string" || !cwd) return reply.code(400).send({ error: "cwd required" });
+    try {
+      const listing = await listFiles(cwd);
+      return { matches: searchEntries(listing.files, q), truncated: listing.truncated };
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
   // --- Mini file manager (mutations confined to home, dot-state refused) ---
   const fsErr = (reply: any, err: unknown) =>
     reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
@@ -221,6 +236,47 @@ export function registerRoutes(app: FastifyInstance, scanner: SessionScanner, ma
       return await uploadFile(body.dir, body.name, body.data);
     } catch (err) {
       return fsErr(reply, err);
+    }
+  });
+
+  // --- Skills (pi's resource loader; toggle writes SKILL.md frontmatter) ---
+  app.get("/api/skills", async (req, reply) => {
+    const raw = (req.query as any)?.cwd;
+    const cwd = typeof raw === "string" && raw ? raw : manager.workspace;
+    try {
+      return { skills: await listSkills(cwd) };
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.patch("/api/skills", async (req, reply) => {
+    const body = req.body as any;
+    const cwd = typeof body?.cwd === "string" && body.cwd ? body.cwd : manager.workspace;
+    const disabled = body?.disableModelInvocation;
+    if (typeof disabled !== "boolean") {
+      return reply.code(400).send({ error: "disableModelInvocation boolean required" });
+    }
+    try {
+      if (Array.isArray(body?.filePaths)) {
+        const results: Array<{ filePath: string; error?: string }> = [];
+        for (const filePath of body.filePaths) {
+          if (typeof filePath !== "string") continue;
+          try {
+            await setSkillDisabled(cwd, filePath, disabled);
+            results.push({ filePath });
+          } catch (err) {
+            results.push({ filePath, error: err instanceof Error ? err.message : String(err) });
+          }
+        }
+        return { results, skills: await listSkills(cwd) };
+      }
+      if (typeof body?.filePath !== "string") {
+        return reply.code(400).send({ error: "filePath required" });
+      }
+      return { success: true, skills: await setSkillDisabled(cwd, body.filePath, disabled) };
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
     }
   });
 

@@ -1,0 +1,167 @@
+import { useEffect, useMemo, useState } from "react";
+import type { SkillInfo } from "../../../server/src/shared/protocol.ts";
+import { fetchSkills, setSkillDisabled } from "../api.ts";
+import { useLounge } from "../store.ts";
+import { tildePath } from "../paths.ts";
+import { IconChevronLeft, IconSearch, IconSparkles } from "../components/icons.tsx";
+
+const GROUP_ORDER = ["User", "Project", "Packages"];
+
+function groupOf(s: SkillInfo): string {
+  if (s.scope === "project") return "Project";
+  if (s.source.startsWith("npm:") || s.source.startsWith("git:") || s.source.startsWith("github:")) return "Packages";
+  return "User";
+}
+
+/** Settings → Skills: see what pi can load and control automatic invocation. */
+export function SkillsView() {
+  const { setAppView, toast, defaultWorkspace, activeChatId, views } = useLounge();
+  const cwd = (activeChatId ? views[activeChatId]?.cwd : null) || defaultWorkspace || undefined;
+  const [skills, setSkills] = useState<SkillInfo[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState<string | null>(null);
+
+  const load = () => {
+    setError(null);
+    fetchSkills(cwd)
+      .then(setSkills)
+      .catch((e) => setError(e?.message ?? "could not load skills"));
+  };
+
+  useEffect(() => {
+    load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cwd]);
+
+  const setEnabled = async (skill: SkillInfo, enabled: boolean) => {
+    const previous = skills;
+    setBusy(skill.filePath);
+    setSkills(
+      (skills ?? []).map((s) =>
+        s.filePath === skill.filePath ? { ...s, disableModelInvocation: !enabled } : s,
+      ),
+    );
+    try {
+      const next = await setSkillDisabled(skill.filePath, !enabled, cwd);
+      setSkills(next);
+    } catch (e: any) {
+      setSkills(previous);
+      toast(e?.message ?? "could not update skill");
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const groups = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    const filtered = (skills ?? []).filter(
+      (s) =>
+        !needle ||
+        s.name.toLowerCase().includes(needle) ||
+        s.description.toLowerCase().includes(needle) ||
+        s.filePath.toLowerCase().includes(needle),
+    );
+    const map = new Map<string, SkillInfo[]>();
+    for (const s of filtered) {
+      const g = groupOf(s);
+      if (!map.has(g)) map.set(g, []);
+      map.get(g)!.push(s);
+    }
+    return [...map.entries()].sort((a, b) => GROUP_ORDER.indexOf(a[0]) - GROUP_ORDER.indexOf(b[0]));
+  }, [skills, q]);
+
+  return (
+    <div className="min-h-0 flex-1 overflow-y-auto">
+      <div className="mx-auto max-w-3xl px-5 py-8">
+        <div className="mb-6 flex items-center gap-3">
+          <button onClick={() => setAppView("settings")} className="icon-btn" title="back to settings">
+            <IconChevronLeft size={18} />
+          </button>
+          <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-edge bg-surface text-accent">
+            <IconSparkles size={19} />
+          </span>
+          <div className="min-w-0">
+            <h2 className="font-display text-[26px] font-medium tracking-[-0.01em] text-ink">Skills</h2>
+            <p className="mt-0.5 text-[13px] text-muted">
+              What pi can load on its own. Turn one off to keep it manual-only via <span className="font-mono text-[12px]">/skill:name</span>.
+            </p>
+          </div>
+        </div>
+
+        <div className="mb-4 flex items-center gap-2 rounded-xl border border-edge bg-surface px-3 focus-within:border-accent/50">
+          <IconSearch size={15} className="shrink-0 text-faint" />
+          <input
+            value={q}
+            onChange={(e) => setQ(e.target.value)}
+            placeholder="Search skills…"
+            className="h-10 w-full bg-transparent text-[13px] text-ink outline-none placeholder:text-faint"
+          />
+        </div>
+
+        {error && <div className="card mb-4 px-4 py-3 text-[12.5px] text-rose">{error}</div>}
+        {!skills && !error && <div className="px-1 py-6 text-[13px] text-faint">loading skills…</div>}
+
+        <div className="space-y-5">
+          {groups.map(([label, items]) => (
+            <section key={label}>
+              <div className="mb-2 flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-faint">
+                {label}
+                <span className="rounded-full border border-edge px-1.5 py-0.5 text-[9.5px] tabular-nums text-faint">
+                  {items.filter((s) => !s.disableModelInvocation).length}/{items.length}
+                </span>
+              </div>
+              <div className="card divide-y divide-edge">
+                {items.map((s) => {
+                  const enabled = !s.disableModelInvocation;
+                  return (
+                    <div key={s.filePath} className="flex items-start gap-3 px-4 py-3.5">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="text-[13.5px] font-semibold text-ink">{s.name}</span>
+                          {!enabled && (
+                            <span className="rounded-full border border-edge bg-surface2 px-2 py-0.5 text-[10px] text-faint">
+                              manual only
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-[12px] leading-relaxed text-muted">{s.description}</p>
+                        <div className="mt-1.5 truncate font-mono text-[10.5px] text-faint" title={s.filePath}>
+                          {tildePath(s.filePath)}
+                        </div>
+                      </div>
+                      <button
+                        onClick={() => void setEnabled(s, !enabled)}
+                        disabled={busy === s.filePath}
+                        className={`relative mt-0.5 h-6 w-11 shrink-0 rounded-full transition-colors disabled:opacity-50 ${
+                          enabled ? "bg-accent" : "bg-surface3"
+                        }`}
+                        role="switch"
+                        aria-checked={enabled}
+                        title={enabled ? "Model can load this skill automatically" : "Manual /skill:name only"}
+                      >
+                        <span
+                          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${
+                            enabled ? "left-[22px]" : "left-0.5"
+                          }`}
+                        />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          ))}
+          {skills && groups.length === 0 && (
+            <div className="px-1 py-6 text-center text-[13px] text-faint">no skills match “{q}”</div>
+          )}
+        </div>
+
+        <p className="mt-6 text-[11.5px] leading-relaxed text-faint">
+          Changes are written to each skill's <span className="font-mono">SKILL.md</span>. New chats pick them up
+          immediately; in an existing chat, run <span className="font-mono">/reload</span>.
+        </p>
+      </div>
+    </div>
+  );
+}

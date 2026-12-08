@@ -204,6 +204,16 @@ export interface PiCommand {
   };
 }
 
+export interface SkillInfo {
+  name: string;
+  description: string;
+  filePath: string;
+  baseDir: string;
+  scope: string;
+  source: string;
+  disableModelInvocation: boolean;
+}
+
 export interface CustomUiScreen {
   id: string;
   lines?: string[];

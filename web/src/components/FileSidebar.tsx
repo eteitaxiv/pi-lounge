@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import type { FsEntry } from "../api.ts";
 import { fetchDir, fileUrl, fsDelete, fsMkdir, fsMove, fsUpload } from "../api.ts";
 import { useLounge } from "../store.ts";
-import { tildePath } from "../paths.ts";
+import { fileMention, tildePath } from "../paths.ts";
 import { Markdown } from "./Markdown.tsx";
 import { ConfirmDialog, PromptDialog } from "./Dialog.tsx";
 import {
@@ -144,7 +144,15 @@ export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path:
       await uploadFiles(files, targetDir);
       return;
     }
-    const path = e.dataTransfer.getData("text/plain");
+    // Internal moves carry a private type; text/plain is the @-mention that
+    // the composer (or any text target) receives on drop.
+    let path = e.dataTransfer.getData("application/x-lounge-path");
+    if (!path) {
+      // Fallback for browsers that drop custom types: parse our @-mention.
+      const text = e.dataTransfer.getData("text/plain").trim();
+      const m = /^@"(.*)"$/.exec(text) ?? /^@(\S+)$/.exec(text);
+      if (m) path = m[1].replace(/\/$/, "");
+    }
     if (path) await moveInto(path, targetDir);
   };
 
@@ -242,8 +250,9 @@ export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path:
               key={entry.path}
               draggable
               onDragStart={(e) => {
-                e.dataTransfer.setData("text/plain", entry.path);
-                e.dataTransfer.effectAllowed = "move";
+                e.dataTransfer.setData("application/x-lounge-path", entry.path);
+                e.dataTransfer.setData("text/plain", `${fileMention(entry.path, entry.dir)} `);
+                e.dataTransfer.effectAllowed = "copyMove";
               }}
               onDragOver={entry.dir ? (e) => {
                 e.preventDefault();

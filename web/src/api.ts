@@ -8,6 +8,7 @@ import type {
   RecallHit,
   ScheduleSummary,
   SearchHit,
+  SkillInfo,
   SessionSummary,
   SystemFile,
   TreeNode,
@@ -61,6 +62,41 @@ export async function fetchDir(path: string): Promise<{ path: string; items: FsE
 
 export function fileUrl(path: string, download = false): string {
   return `/api/fs?path=${encodeURIComponent(path)}${download ? "&download=1" : ""}`;
+}
+
+export interface FileMatch {
+  path: string;
+  isDir: boolean;
+}
+
+/** Workspace file search for the composer's @-mention popup. */
+export async function searchFiles(cwd: string, q: string): Promise<FileMatch[]> {
+  const data = await json<{ matches: FileMatch[] }>(
+    await fetch(`/api/files?cwd=${encodeURIComponent(cwd)}&q=${encodeURIComponent(q)}`),
+  );
+  return data.matches ?? [];
+}
+
+// ---- Skills ----
+export async function fetchSkills(cwd?: string): Promise<SkillInfo[]> {
+  const qs = cwd ? `?cwd=${encodeURIComponent(cwd)}` : "";
+  const data = await json<{ skills: SkillInfo[] }>(await fetch(`/api/skills${qs}`));
+  return data.skills ?? [];
+}
+
+export async function setSkillDisabled(
+  filePath: string,
+  disableModelInvocation: boolean,
+  cwd?: string,
+): Promise<SkillInfo[]> {
+  const data = await json<{ skills: SkillInfo[] }>(
+    await fetch("/api/skills", {
+      method: "PATCH",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ filePath, disableModelInvocation, ...(cwd ? { cwd } : {}) }),
+    }),
+  );
+  return data.skills ?? [];
 }
 
 // ---- Knowledge Studio ----

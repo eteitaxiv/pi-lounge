@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLounge } from "../store.ts";
 import { wsSend } from "../ws.ts";
-import { IconCheck, IconMoon, IconSettings, IconSun, IconX } from "../components/icons.tsx";
+import { IconCheck, IconMoon, IconSettings, IconSparkles, IconSun, IconX } from "../components/icons.tsx";
 import { canInstall, isIos, isStandalone, onInstallChange, promptInstall } from "../pwa.ts";
 
 /** Settings — a real page, not a transparent popover. */
@@ -141,6 +141,16 @@ export function SettingsView() {
                 {wsSaved ? "Saved" : "Save"}
               </button>
             </div>
+          </Card>
+
+          <Card title="Skills" description="See the skills pi can load, and choose which ones it may invoke on its own.">
+            <button
+              onClick={() => setAppView("skills")}
+              className="flex items-center gap-2 rounded-xl border border-edge bg-surface px-4 py-2 text-[13px] font-medium text-muted transition-colors hover:border-edge-strong hover:text-ink"
+            >
+              <IconSparkles size={15} className="text-accent" />
+              Manage skills →
+            </button>
           </Card>
 
           <Card title="System prompt" description="Edit SYSTEM.md and the pi-ete-variables profile — the prompt your assistant wakes up with.">

@@ -54,6 +54,8 @@ export class ChatViewAssembler {
   streaming: { blocks: UiBlock[]; stopReason: any; usage: any; startedAt: number } | null = null;
   /** id of the last assistant message we appended, for toolCall status patching */
   private lastAssistantId: string | null = null;
+  /** True between agent_start and agent_settled — allows lazy stream recovery. */
+  private inTurn = false;
 
   get messageCount(): number {
     return this.messages.length;
@@ -63,13 +65,23 @@ export class ChatViewAssembler {
   handleRecord(record: RpcRecord): ChatUpdate | null {
     switch (record.type) {
       case "agent_start":
+        this.inTurn = true;
         this.meta.running = true;
         return { patch: { running: true } };
-      case "agent_settled":
+      case "agent_settled": {
+        this.inTurn = false;
         this.meta.running = false;
         this.meta.toolRunning = null;
         this.meta.status = null;
-        return { patch: { running: false, toolRunning: null, status: null } };
+        // An aborted/failed turn may never emit message_end — never leave a
+        // half-rendered streaming partial stuck on screen.
+        const hadStreaming = this.streaming !== null;
+        this.streaming = null;
+        return {
+          patch: { running: false, toolRunning: null, status: null },
+          ...(hadStreaming ? { streaming: null } : {}),
+        };
+      }
       case "queue_update":
         this.meta.queue = {
           steering: record.steering?.length ?? 0,
@@ -129,7 +141,13 @@ export class ChatViewAssembler {
   }
 
   private handleMessageUpdate(record: RpcRecord): ChatUpdate | null {
-    if (!this.streaming) return null;
+    // Recover if a message_start was missed (e.g. a client attached mid-turn
+    // to a child that was already streaming). Never resurrect a stream after
+    // the turn has settled.
+    if (!this.streaming) {
+      if (!this.inTurn) return null;
+      this.streaming = { blocks: [], stopReason: "pending", usage: null, startedAt: Date.now() };
+    }
     const ev = record.assistantMessageEvent;
     if (!ev) return null;
     const idx: number = ev.contentIndex ?? 0;
@@ -268,7 +286,12 @@ export class ChatViewAssembler {
       this.meta.sessionName = state.sessionName;
       this.meta.title = state.sessionName;
     }
-    if (typeof state?.isStreaming === "boolean") this.meta.running = state.isStreaming;
+    if (typeof state?.isStreaming === "boolean") {
+      this.meta.running = state.isStreaming;
+      // Resuming a session that is already mid-turn: allow lazy stream
+      // recovery for the updates that follow.
+      if (state.isStreaming) this.inTurn = true;
+    }
   }
 
   /** Append a display-only notice (extension notify/status/widget). */

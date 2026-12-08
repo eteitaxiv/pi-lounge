@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ChatView, StreamingPartial, UiBlock, UiMessage } from "../../../server/src/shared/protocol.ts";
 import { Markdown } from "./Markdown.tsx";
 import { NotesPill, Pill, ThinkingPill, ToolCallPill } from "./Pills.tsx";
@@ -133,16 +133,22 @@ export function AssistantMessage({
   results: Map<string, UiMessage>;
   streaming?: boolean;
 }) {
+  if (streaming) return <StreamingAssistant blocks={msg.blocks} results={results} />;
+
   const blocks = msg.blocks;
   let lastToolIdx = -1;
   blocks.forEach((b, i) => {
     if (b.type === "toolCall") lastToolIdx = i;
   });
+  // Answer-first: text after the final tool call is the answer. Everything
+  // else — thinking (even with no tool call), working notes, tools — is
+  // supporting material and collapses into pills.
+  const isAnswer = (b: UiBlock, i: number) => b.type === "text" && i > lastToolIdx;
   const answerText = blocks
-    .filter((b, i) => b.type === "text" && i > lastToolIdx)
+    .filter(isAnswer)
     .map((b) => (b as any).text)
     .join("\n\n");
-  const earlier = blocks.slice(0, lastToolIdx + 1);
+  const earlier = blocks.filter((b, i) => !isAnswer(b, i));
 
   return (
     <div className="group flex gap-3.5 msg-enter">
@@ -157,27 +163,84 @@ export function AssistantMessage({
         )}
         {answerText ? (
           <div className="relative">
-            <div className={streaming ? "caret" : ""}>
-              <Markdown text={answerText} />
-            </div>
-            {!streaming && (
-              <button
-                onClick={() => void copyText(answerText)}
-                className="icon-btn absolute -right-1 -top-1 h-7 w-7 opacity-0 transition-opacity group-hover:opacity-100"
-                title="copy answer"
-              >
-                <IconCopy size={13} />
-              </button>
-            )}
+            <Markdown text={answerText} />
+            <button
+              onClick={() => void copyText(answerText)}
+              className="icon-btn absolute -right-1 -top-1 h-7 w-7 opacity-0 transition-opacity group-hover:opacity-100"
+              title="copy answer"
+            >
+              <IconCopy size={13} />
+            </button>
           </div>
-        ) : streaming ? (
-          <span className="inline-flex items-center gap-2 pt-1 text-[13px] text-faint">
-            <span className="h-1.5 w-1.5 rounded-full bg-accent dot-pulse" />
-            working…
-          </span>
         ) : null}
       </div>
     </div>
+  );
+}
+
+/**
+ * Live view while the model is still writing. Unlike the settled answer-first
+ * layout, every block renders in order and stays open: thinking streams as
+ * thinking, prose streams as prose, tool calls show their running state.
+ * The settled message then collapses into the answer-first grammar.
+ */
+function StreamingAssistant({ blocks, results }: { blocks: UiBlock[]; results: Map<string, UiMessage> }) {
+  return (
+    <div className="group flex gap-3.5 msg-enter">
+      <Avatar />
+      <div className="min-w-0 flex-1 pt-0.5">
+        {blocks.length === 0 && <WorkingIndicator />}
+        {blocks.map((b, i) => {
+          if (b.type === "thinking") return <LiveThinking key={i} thinking={b.thinking} redacted={b.redacted} />;
+          if (b.type === "toolCall") return <ToolCallPill key={i} block={b} result={results.get(b.id)} />;
+          if (b.type === "text") {
+            return (
+              <div key={i} className="caret">
+                <Markdown text={b.text} />
+              </div>
+            );
+          }
+          return null;
+        })}
+      </div>
+    </div>
+  );
+}
+
+function WorkingIndicator() {
+  return (
+    <span className="inline-flex items-center gap-2 pt-1 text-[13px] text-faint">
+      <span className="h-1.5 w-1.5 rounded-full bg-accent dot-pulse" />
+      working…
+    </span>
+  );
+}
+
+function LiveThinking({ thinking, redacted }: { thinking: string; redacted?: boolean }) {
+  return (
+    <div className="my-1.5 rounded-xl border border-edge bg-surface/70 px-3 py-2">
+      <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-faint">
+        <span className="h-1.5 w-1.5 rounded-full bg-accent dot-pulse" />
+        {redacted ? "Thinking privately" : "Thinking"}
+      </div>
+      {!redacted && thinking && <LiveThinkingText text={thinking} />}
+    </div>
+  );
+}
+
+function LiveThinkingText({ text }: { text: string }) {
+  const ref = useRef<HTMLPreElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (el) el.scrollTop = el.scrollHeight;
+  }, [text]);
+  return (
+    <pre
+      ref={ref}
+      className="max-h-64 overflow-auto whitespace-pre-wrap font-mono text-[11.5px] leading-relaxed text-muted"
+    >
+      {text}
+    </pre>
   );
 }
 

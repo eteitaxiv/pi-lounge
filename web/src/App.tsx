@@ -3,6 +3,7 @@ import { initialTheme, useLounge } from "./store.ts";
 import { startNewChat, startWs, wsSend } from "./ws.ts";
 import { initPwa } from "./pwa.ts";
 import { fetchHealth } from "./api.ts";
+import { fileMention } from "./paths.ts";
 import { Sidebar } from "./components/Sidebar.tsx";
 import { FileSidebar } from "./components/FileSidebar.tsx";
 import { Header } from "./components/Header.tsx";
@@ -17,6 +18,7 @@ import { SchedulesView } from "./views/SchedulesView.tsx";
 import { SettingsView } from "./views/SettingsView.tsx";
 import { MemoryView } from "./views/MemoryView.tsx";
 import { SystemView } from "./views/SystemView.tsx";
+import { SkillsView } from "./views/SkillsView.tsx";
 import { IconBook, IconChat, IconClock, IconLogo, IconPlus } from "./components/icons.tsx";
 
 function useIsMobile() {
@@ -261,7 +263,13 @@ export default function App() {
 
   const setDraft = (chatId: string) => (s: string) => setDrafts((d) => ({ ...d, [chatId]: s }));
   const onInsert = (path: string) => {
-    if (activeChatId) setDrafts((d) => ({ ...d, [activeChatId]: (d[activeChatId] ?? "") + (d[activeChatId] ? "\n" : "") + path }));
+    if (!activeChatId) return;
+    const mention = `${fileMention(path)} `;
+    setDrafts((d) => {
+      const current = d[activeChatId] ?? "";
+      const sep = current && !current.endsWith("\n") && !current.endsWith(" ") ? " " : "";
+      return { ...d, [activeChatId]: `${current}${sep}${mention}` };
+    });
   };
 
   const workspaceRoot = view?.cwd ?? history?.summary.cwd ?? defaultWorkspace ?? "~";
@@ -298,6 +306,8 @@ export default function App() {
           <SchedulesView />
         ) : appView === "settings" ? (
           <SettingsView />
+        ) : appView === "skills" ? (
+          <SkillsView />
         ) : appView === "memory" ? (
           <MemoryView />
         ) : appView === "system" ? (
