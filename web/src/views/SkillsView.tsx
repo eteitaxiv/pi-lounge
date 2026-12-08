@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import type { SkillInfo } from "../../../server/src/shared/protocol.ts";
+import type { SkillDocument, SkillFrontmatterEntry, SkillInfo } from "../../../server/src/shared/protocol.ts";
 import { fetchSkillContent, fetchSkills, setSkillDisabled } from "../api.ts";
 import { useLounge } from "../store.ts";
 import { tildePath } from "../paths.ts";
@@ -14,6 +14,61 @@ function groupOf(s: SkillInfo): string {
   return "User";
 }
 
+function labelFor(key: string): string {
+  return key.replace(/[-_]+/g, " ");
+}
+
+/** Render one frontmatter value: tag chips, trigger lists, maps, scalars. */
+function MetaValue({ entry }: { entry: SkillFrontmatterEntry }) {
+  const { key, value } = entry;
+  if (Array.isArray(value)) {
+    if (key === "tags") {
+      return (
+        <div className="flex flex-wrap gap-1.5">
+          {value.map((tag) => (
+            <span
+              key={tag}
+              className="rounded-full border border-edge bg-surface2 px-2 py-0.5 font-mono text-[10.5px] text-muted"
+            >
+              {tag}
+            </span>
+          ))}
+        </div>
+      );
+    }
+    return (
+      <ul className="space-y-1">
+        {value.map((item, i) => (
+          <li key={i} className="flex gap-2 text-[12.5px] leading-relaxed text-muted">
+            <span className="mt-[0.6em] h-1 w-1 shrink-0 rounded-full bg-accent/70" />
+            <span className="min-w-0">{item}</span>
+          </li>
+        ))}
+      </ul>
+    );
+  }
+  if (typeof value === "object") {
+    return (
+      <div className="space-y-1">
+        {Object.entries(value).map(([k, v]) => (
+          <div key={k} className="flex flex-wrap gap-x-2 text-[12.5px] leading-relaxed">
+            <span className="text-faint">{labelFor(k)}</span>
+            <span className="min-w-0 text-muted">{v}</span>
+          </div>
+        ))}
+      </div>
+    );
+  }
+  if (key === "disable-model-invocation" && value.toLowerCase() === "true") {
+    return (
+      <span className="rounded-full border border-edge bg-surface2 px-2 py-0.5 text-[10.5px] text-faint">
+        manual only
+      </span>
+    );
+  }
+  return <span className="text-[12.5px] leading-relaxed text-muted">{value}</span>;
+}
+
 /** Settings → Skills: see what pi can load and control automatic invocation. */
 export function SkillsView() {
   const { setAppView, toast, defaultWorkspace, activeChatId, views } = useLounge();
@@ -23,15 +78,15 @@ export function SkillsView() {
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
   const [selected, setSelected] = useState<SkillInfo | null>(null);
-  const [content, setContent] = useState<string | null>(null);
+  const [doc, setDoc] = useState<SkillDocument | null>(null);
   const [contentError, setContentError] = useState<string | null>(null);
 
   const openSkill = (skill: SkillInfo) => {
     setSelected(skill);
-    setContent(null);
+    setDoc(null);
     setContentError(null);
     fetchSkillContent(skill.filePath, cwd)
-      .then(setContent)
+      .then(setDoc)
       .catch((e) => setContentError(e?.message ?? "could not read this skill"));
   };
 
@@ -85,6 +140,14 @@ export function SkillsView() {
     return [...map.entries()].sort((a, b) => GROUP_ORDER.indexOf(a[0]) - GROUP_ORDER.indexOf(b[0]));
   }, [skills, q]);
 
+  const metaEntries = (doc?.frontmatter ?? []).filter((e) => {
+    if (e.key === "name" || e.key === "description") return false;
+    if (e.key === "disable-model-invocation" && String(e.value).toLowerCase() === "false") return false;
+    if (typeof e.value === "string" && !e.value.trim()) return false;
+    if (Array.isArray(e.value) && e.value.length === 0) return false;
+    return true;
+  });
+
   if (selected) {
     return (
       <div className="min-h-0 flex-1 overflow-y-auto">
@@ -109,10 +172,24 @@ export function SkillsView() {
 
           {selected.description && <p className="mb-4 text-[13px] leading-relaxed text-muted">{selected.description}</p>}
           {contentError && <div className="card mb-4 px-4 py-3 text-[12.5px] text-rose">{contentError}</div>}
-          {!content && !contentError && <div className="px-1 py-6 text-[13px] text-faint">loading skill…</div>}
-          {content && (
+          {!doc && !contentError && <div className="px-1 py-6 text-[13px] text-faint">loading skill…</div>}
+          {doc && metaEntries.length > 0 && (
+            <div className="card mb-4 divide-y divide-edge">
+              {metaEntries.map((entry) => (
+                <div key={entry.key} className="flex flex-col gap-1.5 px-4 py-3 sm:flex-row sm:gap-4">
+                  <div className="w-28 shrink-0 pt-0.5 text-[10px] font-semibold uppercase tracking-[0.09em] text-faint">
+                    {labelFor(entry.key)}
+                  </div>
+                  <div className="min-w-0 flex-1">
+                    <MetaValue entry={entry} />
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+          {doc && doc.body.trim() && (
             <div className="card p-5">
-              <Markdown text={content} />
+              <Markdown text={doc.body} />
             </div>
           )}
           <p className="mt-4 text-[11.5px] leading-relaxed text-faint">

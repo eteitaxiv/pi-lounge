@@ -214,6 +214,22 @@ export interface SkillInfo {
   disableModelInvocation: boolean;
 }
 
+/** One parsed YAML frontmatter entry, in file order. */
+export type SkillFrontmatterValue = string | string[] | Record<string, string>;
+
+export interface SkillFrontmatterEntry {
+  key: string;
+  value: SkillFrontmatterValue;
+}
+
+/** A skill's SKILL.md split into frontmatter metadata and markdown body. */
+export interface SkillDocument {
+  filePath: string;
+  content: string;
+  body: string;
+  frontmatter: SkillFrontmatterEntry[] | null;
+}
+
 export interface CustomUiScreen {
   id: string;
   lines?: string[];

@@ -8,6 +8,7 @@ import type {
   RecallHit,
   ScheduleSummary,
   SearchHit,
+  SkillDocument,
   SkillInfo,
   SessionSummary,
   SystemFile,
@@ -84,11 +85,10 @@ export async function fetchSkills(cwd?: string): Promise<SkillInfo[]> {
   return data.skills ?? [];
 }
 
-export async function fetchSkillContent(filePath: string, cwd?: string): Promise<string> {
+export async function fetchSkillContent(filePath: string, cwd?: string): Promise<SkillDocument> {
   const params = new URLSearchParams({ filePath });
   if (cwd) params.set("cwd", cwd);
-  const data = await json<{ filePath: string; content: string }>(await fetch(`/api/skills/content?${params}`));
-  return data.content;
+  return await json<SkillDocument>(await fetch(`/api/skills/content?${params}`));
 }
 
 export async function setSkillDisabled(
