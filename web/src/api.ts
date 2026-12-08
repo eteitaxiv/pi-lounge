@@ -42,7 +42,7 @@ export async function searchChats(q: string): Promise<SearchHit[]> {
   return data.hits ?? [];
 }
 
-export async function fetchHealth(): Promise<{ ok: boolean; workspace: string; home?: string }> {
+export async function fetchHealth(): Promise<{ ok: boolean; workspace: string; home?: string; build?: string }> {
   return json(await fetch("/api/health"));
 }
 

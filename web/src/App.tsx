@@ -204,6 +204,7 @@ export default function App() {
   const { leftOpen, rightOpen, activeChatId, views, history, defaultWorkspace, liveChats, appView, searchOpen, newChatOpen, customUi } =
     useLounge();
   const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [updateReady, setUpdateReady] = useState(false);
   const [rightWidth, setRightWidth] = useState<number>(() => {
     try {
       const v = Number(localStorage.getItem("lounge.rightWidth"));
@@ -234,6 +235,34 @@ export default function App() {
     if ("serviceWorker" in navigator) {
       navigator.serviceWorker.register("/sw.js").catch(() => {});
     }
+  }, []);
+
+  // A long-lived PWA tab must not silently keep running an old bundle after
+  // a deploy. Poll the shell fingerprint and offer a one-click reload.
+  useEffect(() => {
+    let current: string | null = null;
+    let stopped = false;
+    const check = async () => {
+      try {
+        const h = await fetchHealth();
+        if (stopped || !h.build) return;
+        if (current === null) current = h.build;
+        else if (h.build !== current) setUpdateReady(true);
+      } catch {
+        /* offline — try again next tick */
+      }
+    };
+    void check();
+    const timer = window.setInterval(() => void check(), 60_000);
+    const onVisible = () => {
+      if (document.visibilityState === "visible") void check();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      stopped = true;
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
   }, []);
 
   // ⌘K / Ctrl+K — search everything.
@@ -370,6 +399,19 @@ export default function App() {
       {newChatOpen && <NewChatDialog onClose={() => useLounge.getState().setNewChatOpen(false)} />}
 
       {activeChatId && activeScreen && <CustomUiDialog chatId={activeChatId} screen={activeScreen} />}
+
+      {updateReady && (
+        <div className="fixed left-1/2 top-3 z-[120] flex -translate-x-1/2 items-center gap-3 rounded-full border border-accent/40 bg-elevated py-2 pl-4 pr-2 text-[12.5px] text-ink shadow-lift">
+          <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent dot-pulse" />
+          <span>A new version of Lounge is ready.</span>
+          <button
+            onClick={() => window.location.reload()}
+            className="rounded-full bg-accent px-3 py-1 text-[12px] font-semibold text-accent-ink"
+          >
+            Reload
+          </button>
+        </div>
+      )}
 
       {/* toasts */}
       <div className="pointer-events-none fixed bottom-5 left-1/2 z-[80] flex -translate-x-1/2 flex-col items-center gap-2">
