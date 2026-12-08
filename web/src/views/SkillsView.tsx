@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import type { SkillInfo } from "../../../server/src/shared/protocol.ts";
-import { fetchSkills, setSkillDisabled } from "../api.ts";
+import { fetchSkillContent, fetchSkills, setSkillDisabled } from "../api.ts";
 import { useLounge } from "../store.ts";
 import { tildePath } from "../paths.ts";
+import { Markdown } from "../components/Markdown.tsx";
 import { IconChevronLeft, IconSearch, IconSparkles } from "../components/icons.tsx";
 
 const GROUP_ORDER = ["User", "Project", "Packages"];
@@ -21,6 +22,18 @@ export function SkillsView() {
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
   const [busy, setBusy] = useState<string | null>(null);
+  const [selected, setSelected] = useState<SkillInfo | null>(null);
+  const [content, setContent] = useState<string | null>(null);
+  const [contentError, setContentError] = useState<string | null>(null);
+
+  const openSkill = (skill: SkillInfo) => {
+    setSelected(skill);
+    setContent(null);
+    setContentError(null);
+    fetchSkillContent(skill.filePath, cwd)
+      .then(setContent)
+      .catch((e) => setContentError(e?.message ?? "could not read this skill"));
+  };
 
   const load = () => {
     setError(null);
@@ -30,6 +43,7 @@ export function SkillsView() {
   };
 
   useEffect(() => {
+    setSelected(null);
     load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [cwd]);
@@ -70,6 +84,44 @@ export function SkillsView() {
     }
     return [...map.entries()].sort((a, b) => GROUP_ORDER.indexOf(a[0]) - GROUP_ORDER.indexOf(b[0]));
   }, [skills, q]);
+
+  if (selected) {
+    return (
+      <div className="min-h-0 flex-1 overflow-y-auto">
+        <div className="mx-auto max-w-3xl px-5 py-8">
+          <div className="mb-5 flex items-center gap-3">
+            <button onClick={() => setSelected(null)} className="icon-btn" title="back to skills">
+              <IconChevronLeft size={18} />
+            </button>
+            <span className="flex h-10 w-10 items-center justify-center rounded-2xl border border-edge bg-surface text-accent">
+              <IconSparkles size={19} />
+            </span>
+            <div className="min-w-0">
+              <h2 className="font-display text-[26px] font-medium tracking-[-0.01em] text-ink">{selected.name}</h2>
+              <p className="mt-0.5 truncate text-[12px] text-faint" title={selected.filePath}>
+                {tildePath(selected.filePath)}
+              </p>
+            </div>
+            <span className="ml-auto shrink-0 rounded-full border border-edge bg-surface2 px-2.5 py-1 text-[10.5px] text-faint">
+              read-only
+            </span>
+          </div>
+
+          {selected.description && <p className="mb-4 text-[13px] leading-relaxed text-muted">{selected.description}</p>}
+          {contentError && <div className="card mb-4 px-4 py-3 text-[12.5px] text-rose">{contentError}</div>}
+          {!content && !contentError && <div className="px-1 py-6 text-[13px] text-faint">loading skill…</div>}
+          {content && (
+            <div className="card p-5">
+              <Markdown text={content} />
+            </div>
+          )}
+          <p className="mt-4 text-[11.5px] leading-relaxed text-faint">
+            Read-only view of <span className="font-mono">SKILL.md</span>. Ask pi to change it.
+          </p>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-0 flex-1 overflow-y-auto">
@@ -116,7 +168,7 @@ export function SkillsView() {
                   const enabled = !s.disableModelInvocation;
                   return (
                     <div key={s.filePath} className="flex items-start gap-3 px-4 py-3.5">
-                      <div className="min-w-0 flex-1">
+                      <button onClick={() => openSkill(s)} className="min-w-0 flex-1 rounded-lg text-left" title="Read SKILL.md">
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="text-[13.5px] font-semibold text-ink">{s.name}</span>
                           {!enabled && (
@@ -129,7 +181,7 @@ export function SkillsView() {
                         <div className="mt-1.5 truncate font-mono text-[10.5px] text-faint" title={s.filePath}>
                           {tildePath(s.filePath)}
                         </div>
-                      </div>
+                      </button>
                       <button
                         onClick={() => void setEnabled(s, !enabled)}
                         disabled={busy === s.filePath}

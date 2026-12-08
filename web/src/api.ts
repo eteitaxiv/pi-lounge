@@ -84,6 +84,13 @@ export async function fetchSkills(cwd?: string): Promise<SkillInfo[]> {
   return data.skills ?? [];
 }
 
+export async function fetchSkillContent(filePath: string, cwd?: string): Promise<string> {
+  const params = new URLSearchParams({ filePath });
+  if (cwd) params.set("cwd", cwd);
+  const data = await json<{ filePath: string; content: string }>(await fetch(`/api/skills/content?${params}`));
+  return data.content;
+}
+
 export async function setSkillDisabled(
   filePath: string,
   disableModelInvocation: boolean,

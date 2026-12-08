@@ -230,10 +230,25 @@ function LiveThinking({ thinking, redacted }: { thinking: string; redacted?: boo
 
 function LiveThinkingText({ text }: { text: string }) {
   const ref = useRef<HTMLPreElement>(null);
+  // Follow the stream only while the reader is at the bottom. Scrolling up
+  // to read pauses auto-follow, exactly like the main transcript.
+  const stick = useRef(true);
+
   useEffect(() => {
     const el = ref.current;
-    if (el) el.scrollTop = el.scrollHeight;
+    if (!el) return;
+    const onScroll = () => {
+      stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+    };
+    el.addEventListener("scroll", onScroll, { passive: true });
+    return () => el.removeEventListener("scroll", onScroll);
+  }, []);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [text]);
+
   return (
     <pre
       ref={ref}

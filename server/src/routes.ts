@@ -7,7 +7,7 @@ import type { ChatManager } from "./chats/manager.ts";
 import { getSettings, isPinned, updateSettings } from "./settings.ts";
 import { deletePath, makeDir, movePath, uploadFile } from "./fs/ops.ts";
 import { listFiles, searchEntries } from "./fs/fileindex.ts";
-import { listSkills, setSkillDisabled } from "./skills/store.ts";
+import { listSkills, readSkill, setSkillDisabled } from "./skills/store.ts";
 import { forgetMemory, memoryStats, recallMemories, recentMemories, sleepMemory } from "./memory/store.ts";
 import {
   clockInfo,
@@ -245,6 +245,20 @@ export function registerRoutes(app: FastifyInstance, scanner: SessionScanner, ma
     const cwd = typeof raw === "string" && raw ? raw : manager.workspace;
     try {
       return { skills: await listSkills(cwd) };
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.get("/api/skills/content", async (req, reply) => {
+    const rawCwd = (req.query as any)?.cwd;
+    const cwd = typeof rawCwd === "string" && rawCwd ? rawCwd : manager.workspace;
+    const filePath = (req.query as any)?.filePath;
+    if (typeof filePath !== "string" || !filePath) {
+      return reply.code(400).send({ error: "filePath required" });
+    }
+    try {
+      return await readSkill(cwd, filePath);
     } catch (err) {
       return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
     }

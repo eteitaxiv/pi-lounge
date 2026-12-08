@@ -190,6 +190,16 @@ export function setFrontmatterDisabled(text: string, disabled: boolean): string 
   return bom + lines.join(eol);
 }
 
+/** Read a skill file, but only one pi actually reported in the inventory. */
+export async function readSkill(cwd: string, filePath: string): Promise<{ filePath: string; content: string }> {
+  const skills = await listSkills(cwd);
+  if (!skills.some((s) => s.filePath === filePath)) throw new Error("Unknown skill file.");
+  const rel = relative(homedir(), filePath);
+  if (!rel || rel.startsWith("..") || isAbsolute(rel)) throw new Error("Skill file is outside your home folder.");
+  if (!filePath.toLowerCase().endsWith(".md")) throw new Error("Not a skill file.");
+  return { filePath, content: await readFile(filePath, "utf8") };
+}
+
 export async function setSkillDisabled(cwd: string, filePath: string, disabled: boolean): Promise<SkillInfo[]> {
   const skills = await listSkills(cwd);
   const skill = skills.find((s) => s.filePath === filePath);
