@@ -252,7 +252,7 @@ function LiveThinkingText({ text }: { text: string }) {
   return (
     <pre
       ref={ref}
-      className="max-h-64 overflow-auto whitespace-pre-wrap font-mono text-[11.5px] leading-relaxed text-muted"
+      className="max-h-64 overflow-auto whitespace-pre-wrap font-mono text-[11.5px] leading-relaxed text-muted [overflow-wrap:anywhere]"
     >
       {text}
     </pre>
@@ -278,7 +278,11 @@ export function NoticeMessage({ msg }: { msg: Extract<UiMessage, { kind: "notice
   return (
     <div className="flex justify-center msg-enter">
       <Pill icon={icon} label={label} tone={msg.notice === "error" ? "error" : "quiet"}>
-        {msg.text && <pre className="whitespace-pre-wrap font-mono text-[11.5px]">{msg.text.slice(0, 3000)}</pre>}
+        {msg.text && (
+          <pre className="whitespace-pre-wrap font-mono text-[11.5px] [overflow-wrap:anywhere]">
+            {msg.text.slice(0, 3000)}
+          </pre>
+        )}
       </Pill>
     </div>
   );
@@ -333,7 +337,11 @@ export function MessageList({ view, chatId }: { view: Pick<ChatView, "messages" 
             return matchedResults.has(m.toolCallId) ? null : (
               <div key={m.id} className="pl-[46px]">
                 <Pill icon={m.isError ? "✗" : "✓"} label={`${m.toolName} result`} tone={m.isError ? "error" : "quiet"}>
-                  {m.text && <pre className="whitespace-pre-wrap font-mono text-[11.5px]">{m.text.slice(0, 4000)}</pre>}
+                  {m.text && (
+                    <pre className="whitespace-pre-wrap font-mono text-[11.5px] [overflow-wrap:anywhere]">
+                      {m.text.slice(0, 4000)}
+                    </pre>
+                  )}
                   {m.images.length > 0 && (
                     <div className="mt-2 flex flex-wrap gap-2">
                       {m.images.map((img, i) => (

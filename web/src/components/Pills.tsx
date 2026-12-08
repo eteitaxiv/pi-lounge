@@ -53,13 +53,13 @@ export function Pill({
         ? "border-rose/30 bg-rose/5 text-rose"
         : "border-edge bg-surface text-muted hover:border-edge-strong hover:text-ink";
   return (
-    <div className="my-1">
+    <div className="my-1 min-w-0 max-w-full">
       <button
         onClick={() => children && setOpen(!open)}
         className={`inline-flex max-w-full items-center gap-1.5 rounded-lg border px-2.5 py-1 text-[12px] transition-colors ${toneCls} ${children ? "cursor-pointer" : "cursor-default"}`}
       >
         <span className="shrink-0 text-[12px] leading-none">{icon}</span>
-        <span className="truncate">{label}</span>
+        <span className="min-w-0 truncate">{label}</span>
         {children && (
           <span className="shrink-0 text-faint">
             {open ? <IconChevronDown size={12} /> : <IconChevronRight size={12} />}
@@ -67,8 +67,7 @@ export function Pill({
         )}
       </button>
       {open && children && (
-        <div className="fade-in mt-1.5 max-h-80 max-w-2xl overflow-auto rounded-xl border border-edge bg-codebg p-3 text-[12px] leading-relaxed text-muted shadow-soft">
-          {children}
+        <div className="fade-in mt-1.5 max-h-80 max-w-full min-w-0 overflow-auto rounded-xl border border-edge bg-codebg p-3 text-[12px] leading-relaxed text-muted shadow-soft [overflow-wrap:anywhere]">{children}
         </div>
       )}
     </div>
@@ -104,14 +103,14 @@ export function ToolCallPill({ block, result }: { block: Extract<UiBlock, { type
         </div>
         <div>
           <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-faint">Arguments</div>
-          <pre className="whitespace-pre-wrap font-mono text-[11.5px]">{JSON.stringify(block.args, null, 2)}</pre>
+          <pre className="whitespace-pre-wrap font-mono text-[11.5px] [overflow-wrap:anywhere]">{JSON.stringify(block.args, null, 2)}</pre>
         </div>
         {resText !== undefined && resText !== "" && (
           <div>
             <div className="mb-1 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-faint">
               Result {isError ? "· error" : ""}
             </div>
-            <pre className="whitespace-pre-wrap font-mono text-[11.5px]">{resText.slice(0, 6000)}</pre>
+            <pre className="whitespace-pre-wrap font-mono text-[11.5px] [overflow-wrap:anywhere]">{resText.slice(0, 6000)}</pre>
           </div>
         )}
         </div>
@@ -127,7 +126,7 @@ export function ThinkingPill({ thinking, redacted }: { thinking: string; redacte
   }
   return (
     <Pill icon="💭" label={`Thought${thinking.length > 400 ? " at length" : ""}`} defaultOpen={thinkingOpen}>
-      <pre className="whitespace-pre-wrap font-mono text-[11.5px]">{thinking}</pre>
+      <pre className="whitespace-pre-wrap font-mono text-[11.5px] [overflow-wrap:anywhere]">{thinking}</pre>
     </Pill>
   );
 }
