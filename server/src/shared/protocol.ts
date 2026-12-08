@@ -190,6 +190,33 @@ export interface UiPrefs {
   toolsOpen: boolean;
 }
 
+// ---- pi-ete-titles (session titles) ----
+export interface TitlesConfig {
+  /** Generate a title automatically once a session has content and no name. */
+  auto: boolean;
+  /** "provider/model-id", or null to use the session's current model. */
+  model: string | null;
+}
+
+export interface TitleOverride {
+  /** When absent, the global default applies ("inherit"). */
+  auto?: boolean;
+}
+
+export interface TitlesSettings {
+  config: TitlesConfig;
+  /** Where the global config lives (for display). */
+  path: string;
+  /** Active chat's session file, when one was requested and known. */
+  sessionFile: string | null;
+  /** Active chat's per-session override, when any. */
+  override: TitleOverride | null;
+  /** Effective auto-title for the active chat (override ?? global). */
+  effectiveAuto: boolean;
+  /** Models available from any live chat's registry (empty when none). */
+  models: Array<{ ref: string; label: string }>;
+}
+
 /** A slash command discovered by pi (extension command, prompt template, skill). */
 export interface PiCommand {
   name: string;
@@ -321,6 +348,8 @@ export type ClientMessage =
   | { t: "branch"; chatId: string; matchText: string; message: string }
   | { t: "commands"; chatId: string }
   | { t: "compact"; chatId: string; instructions?: string }
+  | { t: "title"; chatId: string }
+  | { t: "title_session"; file: string }
   | { t: "custom_ui_input"; chatId: string; id: string; data?: string; close?: boolean };
 
 // ---- WebSocket server → client ----

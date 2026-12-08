@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useLounge } from "../store.ts";
 import { wsSend } from "../ws.ts";
+import { fetchTitles, saveTitles, type TitlesSettings } from "../api.ts";
 import { IconCheck, IconMoon, IconSettings, IconSparkles, IconSun, IconX } from "../components/icons.tsx";
 import { canInstall, isIos, isStandalone, onInstallChange, promptInstall } from "../pwa.ts";
 
@@ -12,6 +13,10 @@ export function SettingsView() {
   const [wsSaved, setWsSaved] = useState(false);
   const [installable, setInstallable] = useState(canInstall());
   const [installed, setInstalled] = useState(isStandalone());
+  const [titles, setTitles] = useState<TitlesSettings | null>(null);
+  const [titlesBusy, setTitlesBusy] = useState(false);
+  const [titleModelManual, setTitleModelManual] = useState(false);
+  const [titleModelDraft, setTitleModelDraft] = useState("");
 
   useEffect(() => {
     return onInstallChange(() => {
@@ -40,6 +45,59 @@ export function SettingsView() {
     wsSend({ t: "thinking_levels", chatId: activeChatId });
     wsSend({ t: "stats", chatId: activeChatId });
   }, [activeChatId, isLive]);
+
+  // pi-ete-titles settings: global config + the active chat's override.
+  useEffect(() => {
+    let alive = true;
+    fetchTitles(isLive && activeChatId ? activeChatId : undefined)
+      .then((t) => {
+        if (!alive) return;
+        setTitles(t);
+        setTitleModelDraft(t.config.model ?? "");
+        setTitleModelManual(false);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, [activeChatId, isLive]);
+
+  const saveTitlesPatch = async (patch: {
+    auto?: boolean;
+    model?: string | null;
+    chatAuto?: "on" | "off" | "inherit";
+  }) => {
+    setTitlesBusy(true);
+    try {
+      const next = await saveTitles({
+        ...patch,
+        ...(isLive && activeChatId ? { chatId: activeChatId } : {}),
+      });
+      setTitles(next);
+      setTitleModelDraft(next.config.model ?? "");
+      if (patch.model !== undefined) setTitleModelManual(false);
+    } catch (e: any) {
+      toast(e.message ?? "Could not save title settings");
+    } finally {
+      setTitlesBusy(false);
+    }
+  };
+
+  const onTitleModelSelect = (value: string) => {
+    if (value === "__custom__") {
+      setTitleModelManual(true);
+      setTitleModelDraft(titles?.config.model ?? "");
+      return;
+    }
+    setTitleModelManual(false);
+    void saveTitlesPatch({ model: value === "" ? null : value });
+  };
+
+  const titleModels = titles?.models ?? [];
+  const titleModelValue = titles?.config.model ?? "";
+  const titleModelKnown = titleModels.some((m) => m.ref === titleModelValue);
+  const chatAuto =
+    titles?.override?.auto === undefined ? "inherit" : titles.override.auto ? "on" : "off";
 
   const models = modelsPayload?.chatId === activeChatId ? modelsPayload.models : null;
   const levels = thinkingLevelsPayload?.chatId === activeChatId ? thinkingLevelsPayload.levels : null;
@@ -122,6 +180,69 @@ export function SettingsView() {
                 value={prefs.toolsOpen}
                 onChange={(v) => void setPref("toolsOpen", v)}
               />
+            </div>
+          </Card>
+
+          <Card
+            title="Session titles"
+            description="pi-ete-titles names each chat after its first exchange. Pick the model that writes the titles — a cheap one is usually enough."
+          >
+            <div className="divide-y divide-edge">
+              <ToggleRow
+                label="Auto-title new chats"
+                sub="Generate a title once a chat has content and no name"
+                value={titles?.config.auto ?? true}
+                onChange={(v) => void saveTitlesPatch({ auto: v })}
+              />
+            </div>
+            <div className="mt-4">
+              <Label>Title model</Label>
+              {!titles ? (
+                <div className="text-[12px] text-faint">loading…</div>
+              ) : (
+                <>
+                  <select
+                    value={titleModelManual ? "__custom__" : titleModelValue}
+                    onChange={(e) => onTitleModelSelect(e.target.value)}
+                    disabled={titlesBusy}
+                    className="h-10 w-full rounded-xl border border-edge bg-surface px-3 text-[13px] text-ink outline-none focus:border-accent/50 disabled:opacity-60"
+                  >
+                    <option value="">Session model (default)</option>
+                    {titleModels.map((m) => (
+                      <option key={m.ref} value={m.ref}>
+                        {m.label} — {m.ref}
+                      </option>
+                    ))}
+                    {titleModelValue && !titleModelKnown && (
+                      <option value={titleModelValue}>{titleModelValue} (current)</option>
+                    )}
+                    <option value="__custom__">Enter manually…</option>
+                  </select>
+                  {titleModelManual && (
+                    <div className="mt-2 flex flex-col gap-2 sm:flex-row">
+                      <input
+                        value={titleModelDraft}
+                        onChange={(e) => setTitleModelDraft(e.target.value)}
+                        placeholder="provider/model-id"
+                        className="h-10 min-w-0 flex-1 rounded-xl border border-edge bg-surface px-3 text-[13px] text-ink outline-none focus:border-accent/50"
+                      />
+                      <button
+                        onClick={() => void saveTitlesPatch({ model: titleModelDraft.trim() || null })}
+                        disabled={titlesBusy}
+                        className="flex h-10 items-center justify-center rounded-xl bg-accent px-4 text-[13px] font-semibold text-accent-ink disabled:opacity-60"
+                      >
+                        Save
+                      </button>
+                    </div>
+                  )}
+                  <div className="mt-2 text-[11.5px] text-faint">
+                    {titleModelValue
+                      ? `Titles use ${titleModelValue}.`
+                      : "Titles use the chat's current model."}
+                    {titles.path ? ` Config: ${titles.path}` : ""}
+                  </div>
+                </>
+              )}
             </div>
           </Card>
 
@@ -222,6 +343,23 @@ export function SettingsView() {
                   value={view.autoCompaction ?? true}
                   onChange={(v) => wsSend({ t: "set_auto_compaction", chatId: view.chatId, enabled: v })}
                 />
+
+                {titles && (
+                  <div>
+                    <Label>Auto-title (this chat)</Label>
+                    <div className="flex flex-wrap gap-1.5">
+                      {(["inherit", "on", "off"] as const).map((v) => (
+                        <Chip
+                          key={v}
+                          active={chatAuto === v}
+                          onClick={() => void saveTitlesPatch({ chatAuto: v })}
+                        >
+                          {v === "inherit" ? `inherit (${titles.effectiveAuto ? "on" : "off"})` : v}
+                        </Chip>
+                      ))}
+                    </div>
+                  </div>
+                )}
 
                 {stats && (
                   <div className="grid grid-cols-2 gap-3 rounded-2xl border border-edge bg-surface p-4 sm:grid-cols-4">

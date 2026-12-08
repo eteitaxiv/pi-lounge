@@ -36,6 +36,14 @@ import {
   scheduleLogs,
   latestSessionFor,
 } from "./schedules/store.ts";
+import {
+  effectiveTitleAuto,
+  readTitleOverrideFromFile,
+  readTitlesConfig,
+  titlesConfigPath,
+  validateTitleModelRef,
+  writeTitlesConfig,
+} from "./titles/store.ts";
 
 const MIME: Record<string, string> = {
   ".png": "image/png",
@@ -55,6 +63,39 @@ function expand(p: string): string {
   if (p.startsWith("~")) return join(homedir(), p.slice(1));
   if (!isAbsolute(p)) return resolve(p);
   return p;
+}
+
+/**
+ * pi-ete-titles settings payload. The extension's files are the truth; the
+ * model list comes from any live chat's registry (empty when none is open).
+ */
+async function titlesPayload(manager: ChatManager, chatId?: string) {
+  const config = await readTitlesConfig();
+  let sessionFile: string | null = null;
+  let override = undefined;
+  if (chatId) {
+    const chat = manager.get(chatId);
+    sessionFile = chat?.view.meta.sessionFile ?? null;
+    if (sessionFile) override = await readTitleOverrideFromFile(sessionFile);
+  }
+  let models = manager.cachedModels();
+  const anyChat = manager.list()[0];
+  if (anyChat) {
+    try {
+      await manager.availableModels(anyChat.chatId);
+      models = manager.cachedModels();
+    } catch {
+      /* no model list — manual entry still works */
+    }
+  }
+  return {
+    config,
+    path: titlesConfigPath(),
+    sessionFile,
+    override: override ?? null,
+    effectiveAuto: effectiveTitleAuto(config, override),
+    models,
+  };
 }
 
 export function registerRoutes(app: FastifyInstance, scanner: SessionScanner, manager: ChatManager) {
@@ -89,6 +130,55 @@ export function registerRoutes(app: FastifyInstance, scanner: SessionScanner, ma
     }
     await updateSettings(patch);
     return { defaultWorkspace: manager.workspace, ui: getSettings().ui ?? {} };
+  });
+
+  // --- pi-ete-titles (session titles) ---
+  app.get("/api/titles", async (req) => {
+    const chatId = (req.query as any)?.chatId;
+    return titlesPayload(manager, typeof chatId === "string" && chatId ? chatId : undefined);
+  });
+
+  app.post("/api/titles", async (req, reply) => {
+    const body = req.body as any;
+    const current = await readTitlesConfig();
+    const next = { ...current };
+
+    if (body?.auto !== undefined) {
+      if (typeof body.auto !== "boolean") {
+        return reply.code(400).send({ error: "auto must be a boolean" });
+      }
+      next.auto = body.auto;
+    }
+    if (body && Object.prototype.hasOwnProperty.call(body, "model")) {
+      if (body.model === null || body.model === "") {
+        next.model = null;
+      } else if (typeof body.model === "string") {
+        const value = body.model.trim();
+        const problem = validateTitleModelRef(value);
+        if (problem) return reply.code(400).send({ error: problem });
+        next.model = value;
+      } else {
+        return reply.code(400).send({ error: "model must be a string or null" });
+      }
+    }
+
+    const chatId = typeof body?.chatId === "string" && body.chatId ? body.chatId : undefined;
+    if (chatId && body?.chatAuto !== undefined) {
+      const value = body.chatAuto;
+      if (value !== "on" && value !== "off" && value !== "inherit") {
+        return reply.code(400).send({ error: "chatAuto must be on, off or inherit" });
+      }
+      try {
+        await manager.setTitleAuto(chatId, value);
+      } catch (err) {
+        return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+      }
+    }
+
+    if (next.auto !== current.auto || next.model !== current.model) {
+      await writeTitlesConfig(next);
+    }
+    return titlesPayload(manager, chatId);
   });
 
   app.post("/api/pins", async (req, reply) => {

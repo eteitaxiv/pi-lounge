@@ -94,8 +94,8 @@ embed pi; it supervises real pi processes.
 ## The extensions that power it
 
 Pi Lounge is deliberately thin. The intelligence lives in pi and its
-extensions. These four are the ones Lounge gives a dedicated surface to;
-they are published independently from
+extensions. These are the ones Lounge gives a dedicated surface to; they
+are published independently from
 [eteitaxiv/pi-extensions](https://github.com/eteitaxiv/pi-extensions).
 
 ### pi-ete-knowledge — the Knowledge Studio
@@ -170,6 +170,24 @@ Lounge's **System** view edits `SYSTEM.md` and `variables.json` with the
 extension's exact validation rules, shows which placeholders are defined or
 missing, and previews the substituted prompt — using saved or in-editor
 variables.
+
+### pi-ete-titles — session titles
+
+[Package](https://github.com/eteitaxiv/pi-extensions/tree/main/packages/pi-ete-titles)
+· `pi install npm:pi-ete-titles`
+
+`/title` names or renames the current session with a model call;
+`/title-settings` configures automatic titling and the model used for it.
+Naming is a short classification task, so a cheap model is usually enough.
+Auto-titling runs in the background after a session's first settled turn
+and never touches a session that already has a name.
+
+Lounge is set to it: the **Settings** page exposes the global auto-title
+switch, the title model (session model or any available `provider/id`), and
+the active chat's on/off/inherit override. Both chat menus have a
+**Generate title** action that runs `/title` in the live child — for a
+historical session it resumes the session first. Lounge no longer derives
+its own titles.
 
 ### Also plays well with
 
@@ -249,8 +267,8 @@ credential/state directories (`.ssh`, `.gnupg`, `.pi`, `.agents`,
 ## Development
 
 ```bash
-npm test          # 35 unit tests (framing, parsing, search, knowledge,
-                  # fs safety, settings, extension-dialog parsing)
+npm test          # 62 unit tests (framing, parsing, search, knowledge,
+                  # fs safety, settings, titles, extension-dialog parsing)
 npm run build     # production web build
 npm run dev       # server with --watch
 npm run dev:web   # Vite dev server with API/WS proxy

@@ -3,7 +3,7 @@ import { useLounge } from "../store.ts";
 import { wsSend } from "../ws.ts";
 import { downloadText, slugify, transcriptToMarkdown } from "../export.ts";
 import { fileUrl } from "../api.ts";
-import { IconBranch, IconDownload, IconEdit, IconMore, IconTrash, IconX } from "./icons.tsx";
+import { IconBranch, IconDownload, IconEdit, IconMore, IconSparkles, IconTrash, IconX } from "./icons.tsx";
 import { TreeModal } from "./TreeModal.tsx";
 
 /** ⋮ menu — rename, export, tree, delete/close. Works for live chats and history. */
@@ -54,6 +54,22 @@ export function ChatMenu({ variant }: { variant: "live" | "history" }) {
     if (activeChatId) {
       wsSend({ t: "tree", chatId: activeChatId });
       setTreeOpen(true);
+    }
+    setOpen(false);
+  };
+
+  const doTitle = () => {
+    if (activeChatId) {
+      wsSend({ t: "title", chatId: activeChatId });
+      toast("Generating title…");
+    }
+    setOpen(false);
+  };
+
+  const doTitleHistory = () => {
+    if (history?.summary.file) {
+      wsSend({ t: "title_session", file: history.summary.file });
+      toast("Generating title…");
     }
     setOpen(false);
   };
@@ -121,6 +137,15 @@ export function ChatMenu({ variant }: { variant: "live" | "history" }) {
                   }}
                 >
                   Rename chat
+                </MenuItem>
+              )}
+              {variant === "live" ? (
+                <MenuItem icon={<IconSparkles size={14} />} onClick={doTitle}>
+                  Generate title
+                </MenuItem>
+              ) : (
+                <MenuItem icon={<IconSparkles size={14} />} onClick={doTitleHistory}>
+                  Generate title
                 </MenuItem>
               )}
               {variant === "live" && <MenuItem icon={<IconBranch size={14} />} onClick={doTree}>Session tree</MenuItem>}

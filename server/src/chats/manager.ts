@@ -46,8 +46,6 @@ interface LiveChat {
   lastStreamUpdate: number;
   /** Resolves once the child finished its initial get_state/switch_session. */
   ready: Promise<void>;
-  /** Auto-title only once per chat, and never over a user-set name. */
-  autoNamed: boolean;
   /** Per-chat directory for the custom-UI bridge extension. */
   bridgeDir: string;
   bridgeTimer: NodeJS.Timeout | null;
@@ -65,6 +63,8 @@ export class ChatManager {
   private listeners = new Set<ChatEvents>();
   private piBin: string;
   private defaultWorkspace: string;
+  /** Last model list seen from any live chat, for settings pickers. */
+  private modelCache: Array<{ ref: string; label: string }> = [];
 
   constructor(piBin: string, defaultWorkspace: string) {
     this.piBin = piBin;
@@ -192,7 +192,6 @@ export class ChatManager {
       streamTimer: null,
       lastStreamUpdate: 0,
       ready: Promise.resolve(),
-      autoNamed: false,
       bridgeDir,
       bridgeTimer: null,
       closedCustomUi: new Set(),
@@ -205,6 +204,12 @@ export class ChatManager {
       try {
         const state = await child.send({ type: "get_state" });
         chat.view.applyState(state);
+        try {
+          const data = await child.send({ type: "get_available_models" });
+          this.cacheModels(data?.models ?? []);
+        } catch {
+          /* model list is a nicety — never block a chat on it */
+        }
         if (opts.resumeFile) {
           await child.send({ type: "switch_session", sessionPath: opts.resumeFile });
           const after = await child.send({ type: "get_state" });
@@ -354,7 +359,20 @@ export class ChatManager {
     if (!c) throw new Error("chat not found");
     await c.ready;
     const data = await c.child.send({ type: "get_available_models" });
-    return data?.models ?? [];
+    const models = data?.models ?? [];
+    this.cacheModels(models);
+    return models;
+  }
+
+  /** Last model list seen from any live chat (empty until one has opened). */
+  cachedModels(): Array<{ ref: string; label: string }> {
+    return this.modelCache;
+  }
+
+  private cacheModels(models: any[]): void {
+    this.modelCache = models
+      .map((m) => ({ ref: `${m.provider}/${m.id}`, label: String(m.name ?? m.id) }))
+      .sort((a, b) => a.label.localeCompare(b.label));
   }
 
   async thinkingLevels(chatId: string): Promise<string[]> {
@@ -370,6 +388,37 @@ export class ChatManager {
     if (!c) throw new Error("chat not found");
     await c.child.send({ type: "set_session_name", name });
     this.emitListChanged();
+  }
+
+  /**
+   * Run pi-ete-titles' `/title` in a live chat. The extension generates (or
+   * regenerates) the title and sets the session name; the resulting
+   * `session_info_changed` event updates the view. Extension commands run
+   * immediately even mid-turn, so no busy check is needed.
+   */
+  async runTitle(chatId: string): Promise<void> {
+    const c = this.chats.get(chatId);
+    if (!c) throw new Error("chat not found");
+    await c.ready;
+    await this.requireCommand(chatId, "title");
+    await c.child.send({ type: "prompt", message: "/title" });
+  }
+
+  /** Set the per-chat auto-title override via pi-ete-titles' command. */
+  async setTitleAuto(chatId: string, value: "on" | "off" | "inherit"): Promise<void> {
+    const c = this.chats.get(chatId);
+    if (!c) throw new Error("chat not found");
+    await c.ready;
+    await this.requireCommand(chatId, "title-settings");
+    await c.child.send({ type: "prompt", message: `/title-settings chat ${value}` });
+  }
+
+  /** Never send a slash command as a plain prompt when its extension is absent. */
+  private async requireCommand(chatId: string, name: string): Promise<void> {
+    const commands = await this.commands(chatId);
+    if (!commands.some((command) => command.name === name)) {
+      throw new Error(`/${name} is not available — is pi-ete-titles installed?`);
+    }
   }
 
   /** User messages available for branching, with their real entry ids. */
@@ -507,32 +556,6 @@ export class ChatManager {
     }
   }
 
-  /** Give a chat a durable, human title after its first exchange. */
-  private async maybeAutoTitle(chatId: string): Promise<void> {
-    const c = this.chats.get(chatId);
-    if (!c || c.autoNamed) return;
-    if (c.view.meta.sessionName) {
-      c.autoNamed = true;
-      return;
-    }
-    const firstUser = c.view.messages.find((m) => m.kind === "user" && m.text.trim());
-    if (!firstUser || firstUser.kind !== "user") return;
-    const hasAssistant = c.view.messages.some((m) => m.kind === "assistant");
-    if (!hasAssistant) return;
-    c.autoNamed = true;
-    const title = deriveTitle(firstUser.text);
-    if (!title) return;
-    try {
-      await c.child.send({ type: "set_session_name", name: title });
-      c.view.meta.sessionName = title;
-      c.view.meta.title = title;
-      this.emitUpdate(chatId, { patch: { sessionName: title, title } });
-      this.emitListChanged();
-    } catch {
-      /* naming is best-effort */
-    }
-  }
-
   private handleRecord(chatId: string, record: RpcRecord): void {
     const c = this.chats.get(chatId);
     if (!c) return;
@@ -561,7 +584,6 @@ export class ChatManager {
     const update = c.view.handleRecord(record);
     if (record.type === "agent_settled") {
       void this.refreshStats(chatId);
-      void this.maybeAutoTitle(chatId);
     }
     if (!update) return;
 
@@ -585,18 +607,10 @@ export class ChatManager {
     }
 
     this.emitUpdate(chatId, update);
+    // A session name change (pi-ete-titles, /title, rename) must also refresh
+    // the sidebar's live-row title, not just the open chat header.
+    if (update.patch?.sessionName !== undefined) this.emitListChanged();
   }
-}
-
-/** First line of the first user message, trimmed to a tidy title. */
-function deriveTitle(text: string): string {
-  const firstLine = text.split("\n").map((l) => l.trim()).find(Boolean) ?? "";
-  const clean = firstLine.replace(/\s+/g, " ").trim();
-  if (!clean) return "";
-  if (clean.length <= 52) return clean;
-  const cut = clean.slice(0, 52);
-  const lastSpace = cut.lastIndexOf(" ");
-  return (lastSpace > 24 ? cut.slice(0, lastSpace) : cut).trim() + "…";
 }
 
 /** Compact the pi session tree for the wire (ids, roles, previews). */

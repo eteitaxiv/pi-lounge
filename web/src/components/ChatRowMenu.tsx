@@ -6,7 +6,7 @@ import { downloadText, slugify, transcriptToMarkdown } from "../export.ts";
 import { useLounge } from "../store.ts";
 import { wsSend } from "../ws.ts";
 import { ConfirmDialog, PromptDialog } from "./Dialog.tsx";
-import { IconDownload, IconEdit, IconPin, IconPlay, IconTrash, IconX } from "./icons.tsx";
+import { IconDownload, IconEdit, IconPin, IconPlay, IconSparkles, IconTrash, IconX } from "./icons.tsx";
 
 export type RowTarget =
   | { kind: "session"; session: SessionSummary }
@@ -89,6 +89,17 @@ export function ChatRowMenu({ target, x, y, onClose }: { target: RowTarget; x: n
         )}
         <Item icon={<IconEdit size={14} />} onClick={() => setDialog("rename")}>
           Rename
+        </Item>
+        <Item
+          icon={<IconSparkles size={14} />}
+          onClick={() => {
+            if (isSession) wsSend({ t: "title_session", file: target.session.file });
+            else wsSend({ t: "title", chatId: target.chat.chatId });
+            toast("Generating title…");
+            onClose();
+          }}
+        >
+          Generate title
         </Item>
         <Item icon={<IconDownload size={14} />} onClick={() => void doExport()}>
           Export markdown

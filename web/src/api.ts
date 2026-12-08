@@ -12,6 +12,9 @@ import type {
   SkillInfo,
   SessionSummary,
   SystemFile,
+  TitleOverride,
+  TitlesConfig,
+  TitlesSettings,
   TreeNode,
   UiMessage,
   VariablesFile,
@@ -251,6 +254,29 @@ export async function sleepMemory(): Promise<string> {
   const data = await json<{ output: string }>(await fetch("/api/memory/sleep", { method: "POST" }));
   return data.output;
 }
+
+// ---- pi-ete-titles (session titles) ----
+export async function fetchTitles(chatId?: string): Promise<TitlesSettings> {
+  const qs = chatId ? `?chatId=${encodeURIComponent(chatId)}` : "";
+  return json(await fetch(`/api/titles${qs}`));
+}
+
+export async function saveTitles(patch: {
+  auto?: boolean;
+  model?: string | null;
+  chatId?: string;
+  chatAuto?: "on" | "off" | "inherit";
+}): Promise<TitlesSettings> {
+  return json(
+    await fetch("/api/titles", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(patch),
+    }),
+  );
+}
+
+export type { TitleOverride, TitlesConfig, TitlesSettings };
 
 // ---- Lounge settings + pins ----
 export async function fetchSettings(): Promise<{ defaultWorkspace: string; pins: string[] }> {

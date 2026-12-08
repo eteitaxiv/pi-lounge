@@ -321,6 +321,9 @@ export const useLounge = create<LoungeState>((set, get) => ({
         if (!view) break;
         const u = msg as ChatUpdate & { t: string; chatId: string };
         if (u.patch?.running !== undefined) trackRunning(msg.chatId, u.patch.running, get().toast);
+        // A new session name (pi-ete-titles, /title, rename) also changes the
+        // historical session list's title — refresh it in the background.
+        if (u.patch?.sessionName !== undefined) void get().refreshSessions();
         let messages = view.messages;
         let streaming = view.streaming;
         let extensionUi = view.extensionUi;

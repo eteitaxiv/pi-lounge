@@ -130,6 +130,21 @@ export function registerWs(app: FastifyInstance, manager: ChatManager) {
           case "compact":
             await manager.compact(msg.chatId, msg.instructions);
             break;
+          case "title":
+            await manager.runTitle(msg.chatId);
+            break;
+          case "title_session": {
+            // Reuse an already-live chat for this session file; otherwise
+            // resume it, then run pi-ete-titles' /title in it.
+            const existing = manager.list().find((c) => c.sessionFile === msg.file);
+            const view = existing
+              ? manager.snapshot(existing.chatId)
+              : await manager.create({ resumeFile: msg.file });
+            if (!view) throw new Error("could not open session");
+            send({ t: "chat:state", view });
+            await manager.runTitle(view.chatId);
+            break;
+          }
           case "custom_ui_input":
             manager.customUiInput(msg.chatId, msg.id, msg.data, msg.close);
             break;
