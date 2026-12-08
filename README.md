@@ -20,8 +20,9 @@ harness. If a feature only makes sense to a programmer staring at a repo, it
 does not ship. What ships instead:
 
 - **Server-owned conversations.** Every live chat is a real `pi --mode rpc`
-  child process. Close the browser, the agent keeps working; reopen on your
-  phone and the live chat — including a turn still streaming — is restored.
+  child process. Close the browser, the agent keeps working; every fresh
+  launch opens the hello page, with live chats — including turns still
+  streaming — one tap away in the sidebar.
 - **Answer-first rendering.** The final assistant text is always the expanded
   answer. Thinking and tool activity collapse into friendly pills
   (💾 memory, 📚 knowledge, 📜 mevzuat, 🔎 search…), with optional
@@ -87,9 +88,10 @@ embed pi; it supervises real pi processes.
   `readline`, which also splits on U+2028/U+2029); commands correlate by
   `id`; a successful `prompt` response means *accepted*, not *done* —
   completion is `agent_settled`; stderr is never parsed as protocol.
-- **Reconnect is a first-class path.** The server replays full chat state,
-  including an in-flight turn, so a phone can pick up what a desktop
-  started.
+- **Reconnect is a first-class path.** Within an open page, the server
+  replays full chat state after a connection drop, including an in-flight
+  turn. Fresh launches and reloads deliberately start on the hello page;
+  live chats stay server-side and are one tap away.
 
 ## The extensions that power it
 

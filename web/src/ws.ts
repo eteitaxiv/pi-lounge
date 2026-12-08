@@ -21,17 +21,11 @@ function connect() {
     retryMs = 500;
     useLounge.getState().setConnected(true);
     wsSend({ t: "hello" });
-    // Restore the live chat we had open, if any (state replay on reconnect).
+    // A fresh launch or reload starts on the hello page. Only restore the
+    // in-memory chat across a transient reconnect; never auto-open the last
+    // chat from a previous page load (MUST 2 still keeps it alive server-side).
     const active = useLounge.getState().activeChatId;
-    if (active) {
-      wsSend({ t: "open", chatId: active });
-    } else {
-      // After a reload, reopen the last live chat (MUST 2).
-      try {
-        const last = localStorage.getItem("lounge.lastChat");
-        if (last) wsSend({ t: "open", chatId: last });
-      } catch {}
-    }
+    if (active) wsSend({ t: "open", chatId: active });
   };
 
   socket.onmessage = (ev) => {

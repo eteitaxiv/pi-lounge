@@ -173,13 +173,7 @@ export const useLounge = create<LoungeState>((set, get) => ({
 
   setConnected: (v) => set({ connected: v }),
 
-  setActive: (chatId) => {
-    set({ activeChatId: chatId, history: null, appView: "chats" });
-    try {
-      if (chatId) localStorage.setItem("lounge.lastChat", chatId);
-      else localStorage.removeItem("lounge.lastChat");
-    } catch {}
-  },
+  setActive: (chatId) => set({ activeChatId: chatId, history: null, appView: "chats" }),
 
   addOptimisticChat: (chatId, cwd) => {
     const view: ChatView = {
@@ -203,9 +197,6 @@ export const useLounge = create<LoungeState>((set, get) => ({
       error: null,
     };
     set({ views: { ...get().views, [chatId]: view }, activeChatId: chatId, history: null, appView: "chats" });
-    try {
-      localStorage.setItem("lounge.lastChat", chatId);
-    } catch {}
   },
 
   openHistory: (h) => set({ history: h, activeChatId: null, appView: "chats" }),
@@ -312,9 +303,6 @@ export const useLounge = create<LoungeState>((set, get) => ({
           history: null,
           appView: "chats",
         });
-        try {
-          localStorage.setItem("lounge.lastChat", msg.view.chatId);
-        } catch {}
         break;
       case "chat:update": {
         const view = state.views[msg.chatId];
@@ -375,9 +363,6 @@ export const useLounge = create<LoungeState>((set, get) => ({
         const customUi = { ...state.customUi };
         delete customUi[msg.chatId];
         set({ views, customUi, ...(state.activeChatId === msg.chatId ? { activeChatId: null } : {}) });
-        try {
-          if (localStorage.getItem("lounge.lastChat") === msg.chatId) localStorage.removeItem("lounge.lastChat");
-        } catch {}
         break;
       }
       case "chat:ended": {
