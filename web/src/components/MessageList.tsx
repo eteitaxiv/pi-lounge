@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { ChatView, StreamingPartial, UiBlock, UiMessage } from "../../../server/src/shared/protocol.ts";
+import { answerBlockKey, answerBlockKeys } from "../../../server/src/shared/answer-first.ts";
 import { Markdown } from "./Markdown.tsx";
 import { NotesPill, Pill, ThinkingPill, ToolCallPill } from "./Pills.tsx";
 import { useLounge } from "../store.ts";
@@ -128,10 +129,12 @@ export function AssistantMessage({
   msg,
   results,
   streaming = false,
+  answerKeys,
 }: {
   msg: Extract<UiMessage, { kind: "assistant" }>;
   results: Map<string, UiMessage>;
   streaming?: boolean;
+  answerKeys?: Set<string>;
 }) {
   if (streaming) return <StreamingAssistant blocks={msg.blocks} results={results} />;
 
@@ -143,7 +146,8 @@ export function AssistantMessage({
   // Answer-first: text after the final tool call is the answer. Everything
   // else — thinking (even with no tool call), working notes, tools — is
   // supporting material and collapses into pills.
-  const isAnswer = (b: UiBlock, i: number) => b.type === "text" && i > lastToolIdx;
+  const isAnswer = (b: UiBlock, i: number) =>
+    b.type === "text" && (answerKeys ? answerKeys.has(answerBlockKey(msg.id, i)) : i > lastToolIdx);
   const answerText = blocks
     .filter(isAnswer)
     .map((b) => (b as any).text)
@@ -311,6 +315,7 @@ export function resultIndex(messages: UiMessage[]): Map<string, UiMessage> {
 
 export function MessageList({ view, chatId }: { view: Pick<ChatView, "messages" | "streaming">; chatId?: string | null }) {
   const results = resultIndex(view.messages);
+  const answerKeys = answerBlockKeys(view.messages);
   const [editingId, setEditingId] = useState<string | null>(null);
   const matchedResults = new Set(
     view.messages.flatMap((m) =>
@@ -332,7 +337,7 @@ export function MessageList({ view, chatId }: { view: Pick<ChatView, "messages" 
               />
             );
           case "assistant":
-            return <AssistantMessage key={m.id} msg={m} results={results} />;
+            return <AssistantMessage key={m.id} msg={m} results={results} answerKeys={answerKeys} />;
           case "toolResult":
             return matchedResults.has(m.toolCallId) ? null : (
               <div key={m.id} className="pl-[46px]">

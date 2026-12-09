@@ -1,4 +1,5 @@
 import type { UiMessage } from "../../server/src/shared/protocol.ts";
+import { answerBlockKey, answerBlockKeys } from "../../server/src/shared/answer-first.ts";
 import { useLounge } from "./store.ts";
 import { startNewChat, wsSend } from "./ws.ts";
 
@@ -43,14 +44,26 @@ export function parseNativeCommand(text: string): { name: string; args: string }
   return { name, args };
 }
 
-/** Last non-empty assistant text in a transcript (for /copy). */
+/** Last rendered assistant answer in a transcript (for /copy). */
 export function lastAssistantText(messages: UiMessage[]): string | null {
+  const answerKeys = answerBlockKeys(messages);
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
     if (m.kind !== "assistant") continue;
     const text = m.blocks
-      .filter((b) => b.type === "text")
-      .map((b) => (b as { text: string }).text)
+      .flatMap((block, index) =>
+        block.type === "text" && answerKeys.has(answerBlockKey(m.id, index)) ? [block.text] : [],
+      )
+      .join("\n\n")
+      .trim();
+    if (text) return text;
+  }
+  // An aborted turn may have no classified answer; still copy its last prose.
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.kind !== "assistant") continue;
+    const text = m.blocks
+      .flatMap((block) => (block.type === "text" ? [block.text] : []))
       .join("\n\n")
       .trim();
     if (text) return text;
