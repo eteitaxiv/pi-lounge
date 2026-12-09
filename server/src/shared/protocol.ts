@@ -203,6 +203,100 @@ export interface TitleOverride {
   auto?: boolean;
 }
 
+// ---- pi-ete-adaptive-reasoning (per-prompt thinking levels) ----
+export type ThinkingLevel = "off" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max";
+export type AdaptiveScope = "first" | "all";
+export type DecisionSourceType = "current" | "classifier" | "chat";
+
+export interface DecisionSource {
+  type: DecisionSourceType;
+  /** Required for classifier and fixed chat sources. */
+  provider?: string;
+  /** Required for classifier and fixed chat sources. */
+  model?: string;
+  /** Server-side only; never sent to the browser. */
+  apiKey?: string;
+  /** Optional request-time endpoint override. */
+  baseUrl?: string;
+}
+
+export interface AdaptiveReasoningConfig {
+  version: 1;
+  enabled: boolean;
+  scope: AdaptiveScope;
+  targetLevels: ThinkingLevel[];
+  protectedLevels: ThinkingLevel[];
+  source: DecisionSource;
+  chatReasoning: ThinkingLevel;
+  timeoutMs: number;
+  maxPromptChars: number;
+}
+
+export interface AdaptiveReasoningSettings {
+  /** Source carries no apiKey over the wire. */
+  config: AdaptiveReasoningConfig;
+  path: string;
+  defaults: AdaptiveReasoningConfig;
+  levels: ThinkingLevel[];
+  models: Array<{ ref: string; label: string }>;
+  apiKeySet: boolean;
+  apiKeyMasked: string;
+}
+
+// ---- pi-ete-sampler-enforcer (temperature / top_p) ----
+export interface SamplerConfig {
+  topP: number;
+  temperature: number;
+}
+
+export interface SamplerSettings {
+  config: SamplerConfig;
+  path: string;
+  defaults: SamplerConfig;
+  /** Live chats the values were pushed into on the last save. */
+  appliedToLive?: number;
+}
+
+// ---- pi-ete-specialists (file-driven subagents) ----
+export interface SpecialistInfo {
+  /** Basename inside the agents directory. */
+  file: string;
+  path: string;
+  name: string;
+  description: string;
+  tools: string[] | null;
+  model: string | null;
+  thinking: string | null;
+  outputMaxBytes: number;
+  promptBytes: number;
+  valid: boolean;
+  error: string | null;
+}
+
+export interface SpecialistDocument {
+  file: string;
+  path: string;
+  content: string;
+  data: Record<string, string>;
+  body: string;
+  parsed: boolean;
+}
+
+export interface SpecialistInput {
+  /** Existing basename when editing; omit to create `<name>.md`. */
+  file?: string;
+  name: string;
+  description: string;
+  /** Comma-separated tool allowlist; empty inherits the parent's tools. */
+  tools?: string;
+  model?: string;
+  thinking?: string;
+  outputMaxBytes?: number;
+  body: string;
+  /** Allow replacing an existing `<name>.md` on create. */
+  overwrite?: boolean;
+}
+
 export interface TitlesSettings {
   config: TitlesConfig;
   /** Where the global config lives (for display). */

@@ -21,7 +21,15 @@ export interface HistoricalView {
 }
 
 export type Theme = "dark" | "light";
-export type AppView = "chats" | "knowledge" | "memory" | "schedules" | "settings" | "skills" | "system";
+export type AppView =
+  | "chats"
+  | "knowledge"
+  | "memory"
+  | "schedules"
+  | "settings"
+  | "skills"
+  | "specialists"
+  | "system";
 
 export function applyTheme(theme: Theme) {
   document.documentElement.dataset.theme = theme;

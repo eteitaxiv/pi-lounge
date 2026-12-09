@@ -1,8 +1,31 @@
 import { useEffect, useState } from "react";
 import { useLounge } from "../store.ts";
 import { wsSend } from "../ws.ts";
-import { fetchTitles, saveTitles, type TitlesSettings } from "../api.ts";
-import { IconCheck, IconMoon, IconSettings, IconSparkles, IconSun, IconX } from "../components/icons.tsx";
+import {
+  fetchAdaptiveReasoning,
+  fetchSampler,
+  fetchTitles,
+  saveAdaptiveReasoning,
+  saveSampler,
+  saveTitles,
+  type TitlesSettings,
+} from "../api.ts";
+import type {
+  AdaptiveReasoningConfig,
+  AdaptiveReasoningSettings,
+  SamplerSettings,
+  ThinkingLevel,
+} from "../../../server/src/shared/protocol.ts";
+import {
+  IconCheck,
+  IconMoon,
+  IconSettings,
+  IconSliders,
+  IconSparkles,
+  IconSun,
+  IconUsers,
+  IconX,
+} from "../components/icons.tsx";
 import { ModelPicker } from "../components/ModelPicker.tsx";
 import { canInstall, isIos, isStandalone, onInstallChange, promptInstall } from "../pwa.ts";
 
@@ -18,6 +41,20 @@ export function SettingsView() {
   const [titlesBusy, setTitlesBusy] = useState(false);
   const [titleModelManual, setTitleModelManual] = useState(false);
   const [titleModelDraft, setTitleModelDraft] = useState("");
+  const [adaptive, setAdaptive] = useState<AdaptiveReasoningSettings | null>(null);
+  const [adaptiveDraft, setAdaptiveDraft] = useState<AdaptiveReasoningConfig | null>(null);
+  const [adaptiveBusy, setAdaptiveBusy] = useState(false);
+  const [adaptiveError, setAdaptiveError] = useState<string | null>(null);
+  const [adaptiveSaved, setAdaptiveSaved] = useState(false);
+  const [sourceManual, setSourceManual] = useState(false);
+  const [sourceDraft, setSourceDraft] = useState("");
+  const [apiKeyDraft, setApiKeyDraft] = useState("");
+  const [apiKeyClear, setApiKeyClear] = useState(false);
+  const [sampler, setSampler] = useState<SamplerSettings | null>(null);
+  const [samplerDraft, setSamplerDraft] = useState({ topP: "", temperature: "" });
+  const [samplerBusy, setSamplerBusy] = useState(false);
+  const [samplerError, setSamplerError] = useState<string | null>(null);
+  const [samplerSaved, setSamplerSaved] = useState(false);
 
   useEffect(() => {
     return onInstallChange(() => {
@@ -63,6 +100,47 @@ export function SettingsView() {
     };
   }, [activeChatId, isLive]);
 
+  // pi-ete-adaptive-reasoning: the extension re-reads its file per prompt.
+  useEffect(() => {
+    let alive = true;
+    fetchAdaptiveReasoning()
+      .then((a) => {
+        if (!alive) return;
+        setAdaptive(a);
+        setAdaptiveDraft(a.config);
+        setSourceDraft(
+          a.config.source.provider && a.config.source.model
+            ? `${a.config.source.provider}/${a.config.source.model}`
+            : "",
+        );
+        setSourceManual(false);
+        setApiKeyDraft("");
+        setApiKeyClear(false);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  // pi-ete-sampler-enforcer: persistent values, pushed into live chats on save.
+  useEffect(() => {
+    let alive = true;
+    fetchSampler()
+      .then((s) => {
+        if (!alive) return;
+        setSampler(s);
+        setSamplerDraft({
+          topP: String(s.config.topP),
+          temperature: String(s.config.temperature),
+        });
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
   const saveTitlesPatch = async (patch: {
     auto?: boolean;
     model?: string | null;
@@ -94,7 +172,119 @@ export function SettingsView() {
     void saveTitlesPatch({ model: value === "" ? null : value });
   };
 
+  const updateAdaptive = (patch: Partial<AdaptiveReasoningConfig>) =>
+    setAdaptiveDraft((d) => (d ? { ...d, ...patch } : d));
+
+  const toggleAdaptiveLevel = (
+    key: "targetLevels" | "protectedLevels",
+    level: ThinkingLevel,
+  ) => {
+    setAdaptiveDraft((d) => {
+      if (!d) return d;
+      const list = d[key];
+      return {
+        ...d,
+        [key]: list.includes(level) ? list.filter((l) => l !== level) : [...list, level],
+      };
+    });
+  };
+
+  const onSourceSelect = (value: string) => {
+    if (value === "__custom__") {
+      setSourceManual(true);
+      return;
+    }
+    setSourceManual(false);
+    setSourceDraft(value);
+  };
+
+  const saveAdaptive = async () => {
+    if (!adaptiveDraft) return;
+    setAdaptiveBusy(true);
+    setAdaptiveError(null);
+    try {
+      const source: { type: string; provider?: string; model?: string; baseUrl?: string } = {
+        type: adaptiveDraft.source.type,
+        baseUrl: adaptiveDraft.source.baseUrl?.trim() ?? "",
+      };
+      if (adaptiveDraft.source.type !== "current") {
+        const ref = sourceDraft.trim();
+        const slash = ref.indexOf("/");
+        if (slash <= 0 || slash === ref.length - 1) {
+          throw new Error("Decision source must look like provider/model.");
+        }
+        source.provider = ref.slice(0, slash);
+        source.model = ref.slice(slash + 1);
+      }
+      const next = await saveAdaptiveReasoning({
+        enabled: adaptiveDraft.enabled,
+        scope: adaptiveDraft.scope,
+        targetLevels: adaptiveDraft.targetLevels,
+        protectedLevels: adaptiveDraft.protectedLevels,
+        chatReasoning: adaptiveDraft.chatReasoning,
+        timeoutMs: adaptiveDraft.timeoutMs,
+        maxPromptChars: adaptiveDraft.maxPromptChars,
+        source,
+        ...(apiKeyClear ? { apiKey: null } : apiKeyDraft.trim() ? { apiKey: apiKeyDraft.trim() } : {}),
+      });
+      setAdaptive(next);
+      setAdaptiveDraft(next.config);
+      setSourceDraft(
+        next.config.source.provider && next.config.source.model
+          ? `${next.config.source.provider}/${next.config.source.model}`
+          : "",
+      );
+      setSourceManual(false);
+      setApiKeyDraft("");
+      setApiKeyClear(false);
+      setAdaptiveSaved(true);
+      setTimeout(() => setAdaptiveSaved(false), 1800);
+    } catch (e: any) {
+      setAdaptiveError(e?.message ?? "Could not save adaptive reasoning settings");
+    } finally {
+      setAdaptiveBusy(false);
+    }
+  };
+
+  const saveSamplerValues = async (reset: boolean) => {
+    setSamplerBusy(true);
+    setSamplerError(null);
+    try {
+      let patch: { topP?: number; temperature?: number; reset?: boolean };
+      if (reset) {
+        patch = { reset: true };
+      } else {
+        const topP = Number(samplerDraft.topP);
+        const temperature = Number(samplerDraft.temperature);
+        if (!Number.isFinite(topP) || topP < 0 || topP > 1) {
+          throw new Error("top_p must be a number between 0 and 1.");
+        }
+        if (!Number.isFinite(temperature) || temperature < 0 || temperature > 1) {
+          throw new Error("temperature must be a number between 0 and 1.");
+        }
+        patch = { topP, temperature };
+      }
+      const next = await saveSampler(patch);
+      setSampler(next);
+      setSamplerDraft({
+        topP: String(next.config.topP),
+        temperature: String(next.config.temperature),
+      });
+      setSamplerSaved(true);
+      setTimeout(() => setSamplerSaved(false), 1800);
+      if (next.appliedToLive) {
+        toast(`Sampler applied to ${next.appliedToLive} live chat${next.appliedToLive === 1 ? "" : "s"}`);
+      }
+    } catch (e: any) {
+      setSamplerError(e?.message ?? "Could not save sampler settings");
+    } finally {
+      setSamplerBusy(false);
+    }
+  };
+
   const titleModels = titles?.models ?? [];
+  const adaptiveModels = adaptive?.models ?? [];
+  const sourceKnown = adaptiveModels.some((m) => m.ref === sourceDraft);
   const titleModelValue = titles?.config.model ?? "";
   const titleModelKnown = titleModels.some((m) => m.ref === titleModelValue);
   const chatAuto =
@@ -248,6 +438,302 @@ export function SettingsView() {
             </div>
           </Card>
 
+          <Card
+            title="Adaptive reasoning"
+            description="pi-ete-adaptive-reasoning picks a thinking level for each eligible prompt. It re-reads its config per prompt, so changes apply on the next message — no reload."
+          >
+            {!adaptive || !adaptiveDraft ? (
+              <div className="text-[12px] text-faint">loading…</div>
+            ) : (
+              <div className="space-y-5">
+                <ToggleRow
+                  label="Enabled"
+                  sub="Classify prompts and set the thinking level automatically"
+                  value={adaptiveDraft.enabled}
+                  onChange={(v) => updateAdaptive({ enabled: v })}
+                />
+
+                <div>
+                  <Label>Scope</Label>
+                  <div className="flex flex-wrap gap-1.5">
+                    <Chip
+                      active={adaptiveDraft.scope === "first"}
+                      onClick={() => updateAdaptive({ scope: "first" })}
+                    >
+                      first message of each chat
+                    </Chip>
+                    <Chip
+                      active={adaptiveDraft.scope === "all"}
+                      onClick={() => updateAdaptive({ scope: "all" })}
+                    >
+                      every user message
+                    </Chip>
+                  </div>
+                </div>
+
+                <div>
+                  <Label>Decision source</Label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        ["current", "current chat model"],
+                        ["classifier", "classifier"],
+                        ["chat", "fixed chat model"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <Chip
+                        key={value}
+                        active={adaptiveDraft.source.type === value}
+                        onClick={() =>
+                          updateAdaptive({ source: { ...adaptiveDraft.source, type: value } })
+                        }
+                      >
+                        {label}
+                      </Chip>
+                    ))}
+                  </div>
+                  {adaptiveDraft.source.type !== "current" && (
+                    <div className="mt-2">
+                      <select
+                        value={sourceManual ? "__custom__" : sourceDraft}
+                        onChange={(e) => onSourceSelect(e.target.value)}
+                        className="h-10 w-full rounded-xl border border-edge bg-surface px-3 text-[13px] text-ink outline-none focus:border-accent/50"
+                      >
+                        <option value="">Choose a model…</option>
+                        {adaptiveModels.map((m) => (
+                          <option key={m.ref} value={m.ref}>
+                            {m.label} — {m.ref}
+                          </option>
+                        ))}
+                        {sourceDraft && !sourceKnown && (
+                          <option value={sourceDraft}>{sourceDraft} (current)</option>
+                        )}
+                        <option value="__custom__">Enter manually…</option>
+                      </select>
+                      {sourceManual && (
+                        <input
+                          value={sourceDraft}
+                          onChange={(e) => setSourceDraft(e.target.value)}
+                          placeholder="provider/model"
+                          className="mt-2 h-10 w-full rounded-xl border border-edge bg-surface px-3 text-[13px] text-ink outline-none focus:border-accent/50"
+                        />
+                      )}
+                    </div>
+                  )}
+                  <div className="mt-2 text-[11.5px] text-faint">
+                    {adaptiveDraft.source.type === "current"
+                      ? "Uses the chat's current model for the small decision call."
+                      : "Only the current prompt, its image count and whether prior conversation exists are sent."}
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <Label>API key override</Label>
+                    <input
+                      type="password"
+                      value={apiKeyDraft}
+                      onChange={(e) => setApiKeyDraft(e.target.value)}
+                      placeholder={apiKeyClear ? "will be cleared" : adaptive.apiKeyMasked}
+                      className="h-10 w-full rounded-xl border border-edge bg-surface px-3 text-[13px] text-ink outline-none focus:border-accent/50"
+                    />
+                    <div className="mt-1 flex flex-wrap items-center gap-2 text-[11px] text-faint">
+                      <span>
+                        {apiKeyClear
+                          ? "Override will be cleared on save."
+                          : "Leave blank to keep the current key."}
+                      </span>
+                      {adaptive.apiKeySet && !apiKeyClear && (
+                        <button
+                          onClick={() => setApiKeyClear(true)}
+                          className="underline decoration-edge underline-offset-2 hover:text-muted"
+                        >
+                          clear
+                        </button>
+                      )}
+                      {apiKeyClear && (
+                        <button
+                          onClick={() => setApiKeyClear(false)}
+                          className="underline decoration-edge underline-offset-2 hover:text-muted"
+                        >
+                          undo
+                        </button>
+                      )}
+                    </div>
+                  </div>
+                  <div>
+                    <Label>Base URL override</Label>
+                    <input
+                      value={adaptiveDraft.source.baseUrl ?? ""}
+                      onChange={(e) =>
+                        updateAdaptive({
+                          source: { ...adaptiveDraft.source, baseUrl: e.target.value },
+                        })
+                      }
+                      placeholder="https://… (blank = model endpoint)"
+                      className="h-10 w-full rounded-xl border border-edge bg-surface px-3 text-[13px] text-ink outline-none focus:border-accent/50"
+                    />
+                  </div>
+                </div>
+
+                <div>
+                  <Label>Automatic choices</Label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {adaptive.levels.map((level) => (
+                      <Chip
+                        key={level}
+                        active={adaptiveDraft.targetLevels.includes(level)}
+                        onClick={() => toggleAdaptiveLevel("targetLevels", level)}
+                      >
+                        {level}
+                      </Chip>
+                    ))}
+                  </div>
+                  <div className="mt-1.5 text-[11px] text-faint">
+                    Levels the decision model may choose from.
+                  </div>
+                </div>
+
+                <div>
+                  <Label>Protected levels</Label>
+                  <div className="flex flex-wrap gap-1.5">
+                    {adaptive.levels.map((level) => (
+                      <Chip
+                        key={level}
+                        active={adaptiveDraft.protectedLevels.includes(level)}
+                        onClick={() => toggleAdaptiveLevel("protectedLevels", level)}
+                      >
+                        {level}
+                      </Chip>
+                    ))}
+                  </div>
+                  <div className="mt-1.5 text-[11px] text-faint">
+                    When the chat is already at one of these, no decision request is made.
+                  </div>
+                </div>
+
+                <div className="grid gap-3 sm:grid-cols-3">
+                  <div>
+                    <Label>Chat decision reasoning</Label>
+                    <select
+                      value={adaptiveDraft.chatReasoning}
+                      onChange={(e) =>
+                        updateAdaptive({ chatReasoning: e.target.value as ThinkingLevel })
+                      }
+                      className="h-10 w-full rounded-xl border border-edge bg-surface px-3 text-[13px] text-ink outline-none focus:border-accent/50"
+                    >
+                      {adaptive.levels.map((level) => (
+                        <option key={level} value={level}>
+                          {level}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <Label>Timeout (ms)</Label>
+                    <input
+                      type="number"
+                      min={100}
+                      max={120000}
+                      step={100}
+                      value={adaptiveDraft.timeoutMs}
+                      onChange={(e) => updateAdaptive({ timeoutMs: Number(e.target.value) })}
+                      className="h-10 w-full rounded-xl border border-edge bg-surface px-3 text-[13px] text-ink outline-none focus:border-accent/50"
+                    />
+                  </div>
+                  <div>
+                    <Label>Prompt limit (chars)</Label>
+                    <input
+                      type="number"
+                      min={1000}
+                      max={100000}
+                      step={1000}
+                      value={adaptiveDraft.maxPromptChars}
+                      onChange={(e) => updateAdaptive({ maxPromptChars: Number(e.target.value) })}
+                      className="h-10 w-full rounded-xl border border-edge bg-surface px-3 text-[13px] text-ink outline-none focus:border-accent/50"
+                    />
+                  </div>
+                </div>
+
+                {adaptiveError && <div className="text-[12px] text-rose">{adaptiveError}</div>}
+                <div className="flex flex-wrap items-center gap-3">
+                  <button
+                    onClick={() => void saveAdaptive()}
+                    disabled={adaptiveBusy}
+                    className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-accent px-4 text-[13px] font-semibold text-accent-ink disabled:opacity-60"
+                  >
+                    {adaptiveSaved ? <IconCheck size={14} /> : null}
+                    {adaptiveSaved ? "Saved" : adaptiveBusy ? "Saving…" : "Save changes"}
+                  </button>
+                  <span className="min-w-0 truncate text-[11px] text-faint">{adaptive.path}</span>
+                </div>
+              </div>
+            )}
+          </Card>
+
+          <Card
+            title="Sampling"
+            description="pi-ete-sampler-enforcer forces temperature and top_p on outgoing provider requests. Saving also pushes the values into open chats through /sampler."
+          >
+            {!sampler ? (
+              <div className="text-[12px] text-faint">loading…</div>
+            ) : (
+              <div className="space-y-4">
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div>
+                    <Label>top_p</Label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      value={samplerDraft.topP}
+                      onChange={(e) => setSamplerDraft((d) => ({ ...d, topP: e.target.value }))}
+                      className="h-10 w-full rounded-xl border border-edge bg-surface px-3 text-[13px] text-ink outline-none focus:border-accent/50"
+                    />
+                  </div>
+                  <div>
+                    <Label>temperature</Label>
+                    <input
+                      type="number"
+                      min={0}
+                      max={1}
+                      step={0.01}
+                      value={samplerDraft.temperature}
+                      onChange={(e) =>
+                        setSamplerDraft((d) => ({ ...d, temperature: e.target.value }))
+                      }
+                      className="h-10 w-full rounded-xl border border-edge bg-surface px-3 text-[13px] text-ink outline-none focus:border-accent/50"
+                    />
+                  </div>
+                </div>
+                <div className="text-[11.5px] text-faint">
+                  Defaults: top_p {sampler.defaults.topP}, temperature {sampler.defaults.temperature}.
+                  Values are clamped to 0–1.
+                </div>
+                {samplerError && <div className="text-[12px] text-rose">{samplerError}</div>}
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    onClick={() => void saveSamplerValues(false)}
+                    disabled={samplerBusy}
+                    className="flex h-10 items-center justify-center gap-1.5 rounded-xl bg-accent px-4 text-[13px] font-semibold text-accent-ink disabled:opacity-60"
+                  >
+                    {samplerSaved ? <IconCheck size={14} /> : <IconSliders size={14} />}
+                    {samplerSaved ? "Saved" : samplerBusy ? "Saving…" : "Save"}
+                  </button>
+                  <button
+                    onClick={() => void saveSamplerValues(true)}
+                    disabled={samplerBusy}
+                    className="flex h-10 items-center justify-center rounded-xl border border-edge bg-surface px-4 text-[13px] font-medium text-muted transition-colors hover:border-edge-strong hover:text-ink disabled:opacity-60"
+                  >
+                    Reset to defaults
+                  </button>
+                  <span className="min-w-0 truncate text-[11px] text-faint">{sampler.path}</span>
+                </div>
+              </div>
+            )}
+          </Card>
+
           <Card title="Default workspace" description="Where the big New Chat button starts. The folder button beside it can override per chat.">
             <div className="flex flex-col gap-2 sm:flex-row">
               <input
@@ -273,6 +759,19 @@ export function SettingsView() {
             >
               <IconSparkles size={15} className="text-accent" />
               Manage skills →
+            </button>
+          </Card>
+
+          <Card
+            title="Specialists"
+            description="pi-ete-specialists turns Markdown definitions in ~/.agents into subagent tools. Browse, read, create and edit them here."
+          >
+            <button
+              onClick={() => setAppView("specialists")}
+              className="flex items-center gap-2 rounded-xl border border-edge bg-surface px-4 py-2 text-[13px] font-medium text-muted transition-colors hover:border-edge-strong hover:text-ink"
+            >
+              <IconUsers size={15} className="text-accent" />
+              Manage specialists →
             </button>
           </Card>
 

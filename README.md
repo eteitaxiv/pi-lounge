@@ -230,7 +230,41 @@ does not get shortchanged.
 
 Lounge surfaces its decisions as a quiet status line in the chat header
 (not transcript noise), and its per-chat thinking controls let you override
-the level whenever you want.
+the level whenever you want. **Settings → Adaptive reasoning** edits the
+whole config — enablement, scope, decision source, API-key and base-URL
+overrides, target and protected levels, chat-decision reasoning, timeout
+and prompt cap — under the extension's own validation. The API key is
+write-only: the browser sees a masked preview, never the secret. Changes
+apply on the next prompt because the extension re-reads its file per
+decision.
+
+### pi-ete-sampler-enforcer — sampling, set once
+
+[Package](https://github.com/eteitaxiv/pi-extensions/tree/main/packages/pi-ete-sampler-enforcer)
+· `pi install npm:pi-ete-sampler-enforcer`
+
+Forces `temperature` and `top_p` on outgoing provider requests, with
+persistent runtime settings and 0–1 clamping.
+
+Lounge's **Settings → Sampling** edits both values with the extension's
+defaults and clamping. Saving writes the config and pushes the values into
+every open chat through `/sampler`, so they apply immediately; new chats
+read the file directly.
+
+### pi-ete-specialists — the Specialists page
+
+[Package](https://github.com/eteitaxiv/pi-extensions/tree/main/packages/pi-ete-specialists)
+· `pi install npm:pi-ete-specialists`
+
+File-driven targeted subagents: every Markdown definition in the agents
+directory becomes one compact tool, run by a headless pi child with its own
+system prompt and tool allowlist.
+
+Lounge's **Settings → Specialists** page lists every definition (valid and
+invalid, with the reason), reads prompts, creates and edits definitions
+under the extension's validation rules, and deletes direct files with a
+two-click confirm. New chats load changes immediately; in an existing chat,
+run `/reload` to re-register the tools.
 
 ### pi-ete-variables — the System editor
 
@@ -282,8 +316,6 @@ the URL once healthy. In a normal terminal pi the extension stays inert.
 | `pi-ete-web` | Rendered browsing (Kitesurf) and cited research (Delphi) |
 | `pi-ete-time-and-weather` | On-demand clock/weather without a volatile prompt prefix |
 | `pi-ete-imagerouter` | Image generation/editing with capability preflight |
-| `pi-ete-specialists` | File-driven specialist subagents |
-| `pi-ete-sampler-enforcer` | Temperature/top-p enforcement on supported payloads |
 
 Install any of them with `pi install npm:<package>`; Lounge's children
 inherit them automatically.
@@ -355,9 +387,10 @@ in a sandboxed iframe with no scripts, same-origin access, or forms.
 ## Development
 
 ```bash
-npm test          # 96 unit tests (framing, parsing, search, knowledge,
-                  # fs safety, settings, titles, extension-dialog parsing,
-                  # OpenUI, citations, currency-safe math, Lounge guide)
+npm test          # 121 unit tests (framing, parsing, search, knowledge,
+                  # fs safety, settings, titles, adaptive reasoning, sampler,
+                  # specialists, extension-dialog parsing, OpenUI, citations,
+                  # currency-safe math, Lounge guide)
 npm run build     # production web build
 npm run dev       # server with --watch
 npm run dev:web   # Vite dev server with API/WS proxy
@@ -367,9 +400,10 @@ Layout:
 
 ```
 server/   Node + TypeScript: RPC child manager, WebSocket, session scanner,
-          knowledge store, memory browser, scheduler bridge, system editor
+          knowledge store, memory browser, scheduler bridge, system editor,
+          extension settings stores (adaptive, sampler, specialists)
 web/      Vite + React + Tailwind: chat surface, Knowledge Studio, Memory,
-          Schedules, System, Settings
+          Schedules, System, Settings, Specialists
 docs/     Screenshots
 ```
 

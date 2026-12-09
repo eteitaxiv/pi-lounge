@@ -452,11 +452,26 @@ export class ChatManager {
     await c.child.send({ type: "prompt", message: `/title-settings chat ${value}` });
   }
 
+  /**
+   * Push sampler values into a live chat through pi-ete-sampler-enforcer's
+   * own command, which updates its in-memory config and persists the file.
+   */
+  async applySampler(chatId: string, config: { topP: number; temperature: number }): Promise<void> {
+    const c = this.chats.get(chatId);
+    if (!c) throw new Error("chat not found");
+    await c.ready;
+    await this.requireCommand(chatId, "sampler");
+    await c.child.send({
+      type: "prompt",
+      message: `/sampler top-p ${config.topP} temp ${config.temperature}`,
+    });
+  }
+
   /** Never send a slash command as a plain prompt when its extension is absent. */
   private async requireCommand(chatId: string, name: string): Promise<void> {
     const commands = await this.commands(chatId);
     if (!commands.some((command) => command.name === name)) {
-      throw new Error(`/${name} is not available — is pi-ete-titles installed?`);
+      throw new Error(`/${name} is not available in this chat — is its extension installed?`);
     }
   }
 

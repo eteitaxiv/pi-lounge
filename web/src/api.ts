@@ -1,4 +1,5 @@
 import type {
+  AdaptiveReasoningSettings,
   ClockInfo,
   KnowledgeSearchHit,
   KnowledgeTree,
@@ -6,11 +7,15 @@ import type {
   MemoryStats,
   PlaceholderUse,
   RecallHit,
+  SamplerSettings,
   ScheduleSummary,
   SearchHit,
   SkillDocument,
   SkillInfo,
   SessionSummary,
+  SpecialistDocument,
+  SpecialistInfo,
+  SpecialistInput,
   SystemFile,
   TitleOverride,
   TitlesConfig,
@@ -364,6 +369,78 @@ export async function fsWriteText(
       body: JSON.stringify({ path, content, createOnly }),
     }),
   );
+}
+
+// ---- pi-ete-adaptive-reasoning ----
+export async function fetchAdaptiveReasoning(): Promise<AdaptiveReasoningSettings> {
+  return json(await fetch("/api/adaptive-reasoning"));
+}
+
+export async function saveAdaptiveReasoning(patch: {
+  enabled?: boolean;
+  scope?: "first" | "all";
+  targetLevels?: string[];
+  protectedLevels?: string[];
+  chatReasoning?: string;
+  timeoutMs?: number;
+  maxPromptChars?: number;
+  source?: { type?: string; provider?: string; model?: string; baseUrl?: string };
+  /** Omit to keep, null/"" to clear, a string to replace. */
+  apiKey?: string | null;
+}): Promise<AdaptiveReasoningSettings> {
+  return json(
+    await fetch("/api/adaptive-reasoning", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(patch),
+    }),
+  );
+}
+
+// ---- pi-ete-sampler-enforcer ----
+export async function fetchSampler(): Promise<SamplerSettings> {
+  return json(await fetch("/api/sampler"));
+}
+
+export async function saveSampler(patch: {
+  topP?: number;
+  temperature?: number;
+  reset?: boolean;
+  apply?: boolean;
+}): Promise<SamplerSettings> {
+  return json(
+    await fetch("/api/sampler", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(patch),
+    }),
+  );
+}
+
+// ---- pi-ete-specialists ----
+export async function fetchSpecialists(): Promise<{
+  dir: string;
+  specialists: SpecialistInfo[];
+}> {
+  return json(await fetch("/api/specialists"));
+}
+
+export async function fetchSpecialist(file: string): Promise<SpecialistDocument> {
+  return json(await fetch(`/api/specialists/file?file=${encodeURIComponent(file)}`));
+}
+
+export async function saveSpecialist(input: SpecialistInput): Promise<SpecialistDocument> {
+  return json(
+    await fetch("/api/specialists/file", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(input),
+    }),
+  );
+}
+
+export async function deleteSpecialist(file: string): Promise<void> {
+  await json(await fetch(`/api/specialists/file?file=${encodeURIComponent(file)}`, { method: "DELETE" }));
 }
 
 export type { TreeNode };

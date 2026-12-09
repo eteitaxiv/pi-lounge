@@ -19,6 +19,7 @@ import { SettingsView } from "./views/SettingsView.tsx";
 import { MemoryView } from "./views/MemoryView.tsx";
 import { SystemView } from "./views/SystemView.tsx";
 import { SkillsView } from "./views/SkillsView.tsx";
+import { SpecialistsView } from "./views/SpecialistsView.tsx";
 import { IconBook, IconChat, IconClock, IconLogo, IconPlus } from "./components/icons.tsx";
 import {
   clearChatReadingLocks,
@@ -384,6 +385,8 @@ export default function App() {
           <SettingsView />
         ) : appView === "skills" ? (
           <SkillsView />
+        ) : appView === "specialists" ? (
+          <SpecialistsView />
         ) : appView === "memory" ? (
           <MemoryView />
         ) : appView === "system" ? (

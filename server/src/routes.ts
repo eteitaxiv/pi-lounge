@@ -44,6 +44,37 @@ import {
   validateTitleModelRef,
   writeTitlesConfig,
 } from "./titles/store.ts";
+import {
+  adaptiveConfigPath,
+  applySourcePatch,
+  DEFAULT_ADAPTIVE_CONFIG,
+  maskKey,
+  normalizeAdaptiveConfig,
+  publicAdaptiveConfig,
+  readAdaptiveConfig,
+  THINKING_LEVELS,
+  validateAdaptiveConfig,
+  writeAdaptiveConfig,
+} from "./adaptive/store.ts";
+import {
+  DEFAULT_SAMPLER_CONFIG,
+  readSamplerConfig,
+  samplerConfigPath,
+  writeSamplerConfig,
+} from "./sampler/store.ts";
+import {
+  deleteSpecialist,
+  listSpecialists,
+  readSpecialist,
+  saveSpecialist,
+} from "./specialists/store.ts";
+import type {
+  AdaptiveReasoningConfig,
+  AdaptiveScope,
+  DecisionSourceType,
+  SamplerConfig,
+  ThinkingLevel,
+} from "./shared/protocol.ts";
 
 const MIME: Record<string, string> = {
   ".png": "image/png",
@@ -65,6 +96,21 @@ function expand(p: string): string {
   return p;
 }
 
+/** Model refs from any live chat's registry (empty when none is open). */
+async function modelRefs(manager: ChatManager): Promise<Array<{ ref: string; label: string }>> {
+  let models = manager.cachedModels();
+  const anyChat = manager.list()[0];
+  if (anyChat) {
+    try {
+      await manager.availableModels(anyChat.chatId);
+      models = manager.cachedModels();
+    } catch {
+      /* no model list — manual entry still works */
+    }
+  }
+  return models;
+}
+
 /**
  * pi-ete-titles settings payload. The extension's files are the truth; the
  * model list comes from any live chat's registry (empty when none is open).
@@ -78,23 +124,36 @@ async function titlesPayload(manager: ChatManager, chatId?: string) {
     sessionFile = chat?.view.meta.sessionFile ?? null;
     if (sessionFile) override = await readTitleOverrideFromFile(sessionFile);
   }
-  let models = manager.cachedModels();
-  const anyChat = manager.list()[0];
-  if (anyChat) {
-    try {
-      await manager.availableModels(anyChat.chatId);
-      models = manager.cachedModels();
-    } catch {
-      /* no model list — manual entry still works */
-    }
-  }
   return {
     config,
     path: titlesConfigPath(),
     sessionFile,
     override: override ?? null,
     effectiveAuto: effectiveTitleAuto(config, override),
-    models,
+    models: await modelRefs(manager),
+  };
+}
+
+/** pi-ete-adaptive-reasoning settings; the API key stays server-side. */
+async function adaptivePayload(manager: ChatManager) {
+  const config = await readAdaptiveConfig();
+  return {
+    config: publicAdaptiveConfig(config),
+    path: adaptiveConfigPath(),
+    defaults: publicAdaptiveConfig(DEFAULT_ADAPTIVE_CONFIG),
+    levels: [...THINKING_LEVELS],
+    models: await modelRefs(manager),
+    apiKeySet: !!config.source.apiKey,
+    apiKeyMasked: maskKey(config.source.apiKey),
+  };
+}
+
+async function samplerPayload(appliedToLive?: number) {
+  return {
+    config: await readSamplerConfig(),
+    path: samplerConfigPath(),
+    defaults: { ...DEFAULT_SAMPLER_CONFIG },
+    ...(appliedToLive !== undefined ? { appliedToLive } : {}),
   };
 }
 
@@ -179,6 +238,192 @@ export function registerRoutes(app: FastifyInstance, scanner: SessionScanner, ma
       await writeTitlesConfig(next);
     }
     return titlesPayload(manager, chatId);
+  });
+
+  // --- pi-ete-adaptive-reasoning (per-prompt thinking levels) ---
+  app.get("/api/adaptive-reasoning", async () => adaptivePayload(manager));
+
+  app.post("/api/adaptive-reasoning", async (req, reply) => {
+    const body = (req.body ?? {}) as any;
+    const current = await readAdaptiveConfig();
+    const candidate: Partial<AdaptiveReasoningConfig> = { ...current };
+
+    if (body.enabled !== undefined) {
+      if (typeof body.enabled !== "boolean") {
+        return reply.code(400).send({ error: "enabled must be a boolean" });
+      }
+      candidate.enabled = body.enabled;
+    }
+    if (body.scope !== undefined) {
+      if (body.scope !== "first" && body.scope !== "all") {
+        return reply.code(400).send({ error: "scope must be first or all" });
+      }
+      candidate.scope = body.scope as AdaptiveScope;
+    }
+    if (body.targetLevels !== undefined) {
+      if (!Array.isArray(body.targetLevels)) {
+        return reply.code(400).send({ error: "targetLevels must be an array" });
+      }
+      candidate.targetLevels = body.targetLevels as ThinkingLevel[];
+    }
+    if (body.protectedLevels !== undefined) {
+      if (!Array.isArray(body.protectedLevels)) {
+        return reply.code(400).send({ error: "protectedLevels must be an array" });
+      }
+      candidate.protectedLevels = body.protectedLevels as ThinkingLevel[];
+    }
+    if (body.chatReasoning !== undefined) {
+      if (typeof body.chatReasoning !== "string") {
+        return reply.code(400).send({ error: "chatReasoning must be a string" });
+      }
+      candidate.chatReasoning = body.chatReasoning as ThinkingLevel;
+    }
+    if (body.timeoutMs !== undefined) {
+      if (typeof body.timeoutMs !== "number" || !Number.isFinite(body.timeoutMs)) {
+        return reply.code(400).send({ error: "timeoutMs must be a number" });
+      }
+      candidate.timeoutMs = body.timeoutMs;
+    }
+    if (body.maxPromptChars !== undefined) {
+      if (typeof body.maxPromptChars !== "number" || !Number.isFinite(body.maxPromptChars)) {
+        return reply.code(400).send({ error: "maxPromptChars must be a number" });
+      }
+      candidate.maxPromptChars = body.maxPromptChars;
+    }
+    if (body.source !== undefined || body.apiKey !== undefined) {
+      const rawSource = (body.source ?? {}) as Record<string, unknown>;
+      if (
+        rawSource.type !== undefined &&
+        rawSource.type !== "current" &&
+        rawSource.type !== "classifier" &&
+        rawSource.type !== "chat"
+      ) {
+        return reply.code(400).send({ error: "source.type must be current, classifier or chat" });
+      }
+      if (body.apiKey !== undefined && body.apiKey !== null && typeof body.apiKey !== "string") {
+        return reply.code(400).send({ error: "apiKey must be a string or null" });
+      }
+      candidate.source = applySourcePatch(
+        current.source,
+        {
+          type: rawSource.type as DecisionSourceType | undefined,
+          provider: typeof rawSource.provider === "string" ? rawSource.provider : undefined,
+          model: typeof rawSource.model === "string" ? rawSource.model : undefined,
+          baseUrl: typeof rawSource.baseUrl === "string" ? rawSource.baseUrl : undefined,
+        },
+        body.apiKey as string | null | undefined,
+      );
+    }
+
+    const normalized = normalizeAdaptiveConfig(candidate);
+    const errors = validateAdaptiveConfig(normalized);
+    if (errors.length) return reply.code(400).send({ error: errors.join(" ") });
+    await writeAdaptiveConfig(normalized);
+    return adaptivePayload(manager);
+  });
+
+  // --- pi-ete-sampler-enforcer (temperature / top_p) ---
+  app.get("/api/sampler", async () => samplerPayload());
+
+  app.post("/api/sampler", async (req, reply) => {
+    const body = (req.body ?? {}) as any;
+    const current = await readSamplerConfig();
+    let next: SamplerConfig;
+    if (body.reset === true) {
+      next = { ...DEFAULT_SAMPLER_CONFIG };
+    } else {
+      const topP = body.topP ?? body.top_p;
+      const temperature = body.temperature ?? body.temp;
+      if (topP !== undefined && (typeof topP !== "number" || !Number.isFinite(topP))) {
+        return reply.code(400).send({ error: "topP must be a number" });
+      }
+      if (
+        temperature !== undefined &&
+        (typeof temperature !== "number" || !Number.isFinite(temperature))
+      ) {
+        return reply.code(400).send({ error: "temperature must be a number" });
+      }
+      if (topP === undefined && temperature === undefined) {
+        return reply.code(400).send({ error: "nothing to update" });
+      }
+      next = {
+        topP: topP ?? current.topP,
+        temperature: temperature ?? current.temperature,
+      };
+    }
+    const saved = await writeSamplerConfig(next);
+
+    // The extension loads its file once per process; push the values into
+    // live chats through its own /sampler command so they apply now.
+    let applied = 0;
+    if (body.apply !== false) {
+      for (const chat of manager.list()) {
+        try {
+          await manager.applySampler(chat.chatId, saved);
+          applied++;
+        } catch {
+          /* chat without the extension — the file still covers new chats */
+        }
+      }
+    }
+    return samplerPayload(applied);
+  });
+
+  // --- pi-ete-specialists (file-driven subagents) ---
+  app.get("/api/specialists", async () => {
+    const { dir, specialists } = await listSpecialists();
+    return { dir, specialists };
+  });
+
+  app.get("/api/specialists/file", async (req, reply) => {
+    const file = (req.query as any)?.file;
+    if (typeof file !== "string" || !file) {
+      return reply.code(400).send({ error: "file required" });
+    }
+    try {
+      return await readSpecialist(file);
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.put("/api/specialists/file", async (req, reply) => {
+    const body = (req.body ?? {}) as any;
+    if (
+      typeof body.name !== "string" ||
+      typeof body.description !== "string" ||
+      typeof body.body !== "string"
+    ) {
+      return reply.code(400).send({ error: "name, description and body are required" });
+    }
+    try {
+      return await saveSpecialist({
+        file: typeof body.file === "string" && body.file ? body.file : undefined,
+        name: body.name,
+        description: body.description,
+        tools: typeof body.tools === "string" ? body.tools : undefined,
+        model: typeof body.model === "string" ? body.model : undefined,
+        thinking: typeof body.thinking === "string" ? body.thinking : undefined,
+        outputMaxBytes:
+          typeof body.outputMaxBytes === "number" ? body.outputMaxBytes : undefined,
+        body: body.body,
+        overwrite: body.overwrite === true,
+      });
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
+  });
+
+  app.delete("/api/specialists/file", async (req, reply) => {
+    const file = (req.query as any)?.file;
+    if (typeof file !== "string" || !file) {
+      return reply.code(400).send({ error: "file required" });
+    }
+    try {
+      return await deleteSpecialist(file);
+    } catch (err) {
+      return reply.code(400).send({ error: err instanceof Error ? err.message : String(err) });
+    }
   });
 
   app.post("/api/pins", async (req, reply) => {
