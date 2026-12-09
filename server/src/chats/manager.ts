@@ -16,6 +16,7 @@ import type {
   TreeNode,
   UiImage,
 } from "../shared/protocol.ts";
+import { parseScopedModels, type ModelLike } from "../shared/models.ts";
 
 const BRIDGE_EXTENSION = fileURLToPath(new URL("../extensions/lounge-bridge.ts", import.meta.url));
 const EDITOR_SCRIPT = fileURLToPath(new URL("../extensions/lounge-editor.cjs", import.meta.url));
@@ -292,7 +293,7 @@ export class ChatManager {
     if (!c) throw new Error("chat not found");
     await c.ready;
     const model = await c.child.send({ type: "set_model", provider, modelId });
-    c.view.meta.model = { id: model.id, name: model.name };
+    c.view.meta.model = { id: model.id, name: model.name, provider: model.provider };
     this.emitUpdate(chatId, { patch: { model: c.view.meta.model } });
   }
 
@@ -354,14 +355,34 @@ export class ChatManager {
     return data.path;
   }
 
-  async availableModels(chatId: string): Promise<any[]> {
+  async availableModels(chatId: string): Promise<{ models: ModelLike[]; scopedModels: ModelLike[] }> {
     const c = this.chats.get(chatId);
     if (!c) throw new Error("chat not found");
     await c.ready;
     const data = await c.child.send({ type: "get_available_models" });
-    const models = data?.models ?? [];
+    const models = (data?.models ?? []) as ModelLike[];
     this.cacheModels(models);
-    return models;
+    return { models, scopedModels: this.readScopedModels(chatId, models) };
+  }
+
+  /**
+   * The bridge writes ctx.scopedModels on session start/model changes. Match
+   * those entries back to the fresh catalogue so the picker never shows stale
+   * metadata. No scope file (or an empty scope) means "all models".
+   */
+  private readScopedModels(chatId: string, available: ModelLike[]): ModelLike[] {
+    const c = this.chats.get(chatId);
+    if (!c) return [];
+    let scoped: ModelLike[] = [];
+    try {
+      const raw = JSON.parse(readFileSync(join(c.bridgeDir, "scoped-models.json"), "utf8"));
+      scoped = parseScopedModels(raw);
+    } catch {
+      return [];
+    }
+    if (scoped.length === 0) return [];
+    const byKey = new Map(available.map((m) => [`${m.provider}/${m.id}`, m]));
+    return scoped.map((m) => byKey.get(`${m.provider}/${m.id}`) ?? m);
   }
 
   /** Last model list seen from any live chat (empty until one has opened). */

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useLounge } from "../store.ts";
 import { wsSend } from "../ws.ts";
 import { IconSettings } from "./icons.tsx";
+import { ModelPicker } from "./ModelPicker.tsx";
 
 /**
  * Quick chat settings — the gear next to the model name. Model, thinking,
@@ -34,6 +35,7 @@ export function ChatSettingsPopover({ chatId }: { chatId: string }) {
   }, [open, chatId]);
 
   const models = modelsPayload?.chatId === chatId ? modelsPayload.models : null;
+  const scopedModels = modelsPayload?.chatId === chatId ? modelsPayload.scopedModels : null;
   const levels = levelsPayload?.chatId === chatId ? levelsPayload.levels : null;
 
   return (
@@ -43,22 +45,12 @@ export function ChatSettingsPopover({ chatId }: { chatId: string }) {
       </button>
       {open && (
         <div className="pop-in absolute right-0 top-10 z-[100] max-h-[75vh] w-80 overflow-y-auto rounded-2xl border border-edge bg-elevated p-2 shadow-lift">
-          <Label>Model</Label>
-          {!models && <div className="px-2.5 py-2 text-[12px] text-faint">loading…</div>}
-          <div className="space-y-0.5">
-            {models?.map((m: any) => (
-              <button
-                key={`${m.provider}/${m.id}`}
-                onClick={() => wsSend({ t: "set_model", chatId, provider: m.provider, modelId: m.id })}
-                className={`flex w-full items-center gap-2.5 rounded-lg px-2.5 py-1.5 text-left text-[12.5px] transition-colors ${
-                  view?.model?.id === m.id ? "bg-surface3 text-ink" : "text-muted hover:bg-surface2 hover:text-ink"
-                }`}
-              >
-                <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${view?.model?.id === m.id ? "bg-accent" : "bg-transparent"}`} />
-                <span className="truncate">{m.name ?? m.id}</span>
-              </button>
-            ))}
-          </div>
+          <ModelPicker
+            models={models}
+            scopedModels={scopedModels}
+            current={view?.model ?? null}
+            onPick={(m) => wsSend({ t: "set_model", chatId, provider: m.provider, modelId: m.id })}
+          />
 
           <Label className="mt-3 border-t border-edge pt-3">Thinking</Label>
           <div className="flex flex-wrap gap-1.5 px-1.5 pb-1">

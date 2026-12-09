@@ -277,7 +277,9 @@ export class ChatViewAssembler {
 
   /** Apply meta learned from get_state / get_messages (used on resume/init). */
   applyState(state: any): void {
-    if (state?.model) this.meta.model = { id: state.model.id, name: state.model.name };
+    if (state?.model) {
+      this.meta.model = { id: state.model.id, name: state.model.name, provider: state.model.provider };
+    }
     if (state?.thinkingLevel) this.meta.thinkingLevel = state.thinkingLevel;
     if (state?.steeringMode) this.meta.steeringMode = state.steeringMode;
     if (typeof state?.autoCompactionEnabled === "boolean") this.meta.autoCompaction = state.autoCompactionEnabled;

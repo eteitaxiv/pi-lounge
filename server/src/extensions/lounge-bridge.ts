@@ -57,6 +57,19 @@ export default function (pi: ExtensionAPI) {
     }
   };
 
+  // RPC's get_available_models returns the whole catalogue and get_state does
+  // not expose the session's model scope. Persist ctx.scopedModels so the
+  // Lounge picker can mirror pi's own scoped/all switch.
+  const writeScopedModels = (ctx: any) => {
+    try {
+      const scoped = Array.isArray(ctx?.scopedModels) ? ctx.scopedModels : [];
+      const models = scoped.map((entry: any) => entry?.model).filter(Boolean);
+      writeFileSync(join(dir, "scoped-models.json"), JSON.stringify({ models, ts: Date.now() }));
+    } catch {
+      /* best effort — an empty/missing file means "all models" */
+    }
+  };
+
   const ensureTimer = () => {
     if (timer) return;
     timer = setInterval(() => {
@@ -178,8 +191,15 @@ export default function (pi: ExtensionAPI) {
     ctx.ui.__loungePatched = true;
   };
 
-  pi.on("session_start", (_event, ctx) => patch(ctx));
-  pi.on("before_agent_start", (_event, ctx) => patch(ctx));
+  pi.on("session_start", (_event, ctx) => {
+    patch(ctx);
+    writeScopedModels(ctx);
+  });
+  pi.on("model_select", (_event, ctx) => writeScopedModels(ctx));
+  pi.on("before_agent_start", (_event, ctx) => {
+    patch(ctx);
+    writeScopedModels(ctx);
+  });
   pi.on("session_shutdown", () => {
     if (timer) clearInterval(timer);
     timer = null;

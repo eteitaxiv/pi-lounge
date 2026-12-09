@@ -60,7 +60,7 @@ export interface ChatMeta {
   toolRunning: { name: string; args: any } | null;
   /** Transient extension status line (setStatus) — not transcript. */
   status: string | null;
-  model: { id: string; name: string } | null;
+  model: { id: string; name: string; provider: string } | null;
   thinkingLevel: string | null;
   steeringMode: string | null;
   autoCompaction: boolean | null;
@@ -360,7 +360,7 @@ export type ServerMessage =
   | { t: "chat:ui"; chatId: string; request: ExtensionUiRequest }
   | { t: "chat:ended"; chatId: string; reason: string }
   | { t: "chat:missing"; chatId: string }
-  | { t: "models"; chatId: string; models: any[] }
+  | { t: "models"; chatId: string; models: any[]; scopedModels: any[] }
   | { t: "thinking_levels"; chatId: string; levels: string[] }
   | { t: "tree"; chatId: string; tree: TreeNode[]; leafId: string | null }
   | { t: "export_html"; chatId: string; path: string }

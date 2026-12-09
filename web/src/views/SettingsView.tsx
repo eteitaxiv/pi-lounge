@@ -3,6 +3,7 @@ import { useLounge } from "../store.ts";
 import { wsSend } from "../ws.ts";
 import { fetchTitles, saveTitles, type TitlesSettings } from "../api.ts";
 import { IconCheck, IconMoon, IconSettings, IconSparkles, IconSun, IconX } from "../components/icons.tsx";
+import { ModelPicker } from "../components/ModelPicker.tsx";
 import { canInstall, isIos, isStandalone, onInstallChange, promptInstall } from "../pwa.ts";
 
 /** Settings — a real page, not a transparent popover. */
@@ -100,6 +101,7 @@ export function SettingsView() {
     titles?.override?.auto === undefined ? "inherit" : titles.override.auto ? "on" : "off";
 
   const models = modelsPayload?.chatId === activeChatId ? modelsPayload.models : null;
+  const scopedModels = modelsPayload?.chatId === activeChatId ? modelsPayload.scopedModels : null;
   const levels = thinkingLevelsPayload?.chatId === activeChatId ? thinkingLevelsPayload.levels : null;
   const stats = view?.stats;
 
@@ -291,24 +293,13 @@ export function SettingsView() {
             {view && (
               <div className="space-y-5">
                 <div>
-                  <Label>Model</Label>
-                  {!models && <div className="text-[12px] text-faint">loading…</div>}
-                  <div className="grid gap-1 sm:grid-cols-2">
-                    {models?.map((m: any) => (
-                      <button
-                        key={`${m.provider}/${m.id}`}
-                        onClick={() => wsSend({ t: "set_model", chatId: view.chatId, provider: m.provider, modelId: m.id })}
-                        className={`flex items-center gap-2.5 rounded-xl border px-3 py-2 text-left text-[12.5px] transition-colors ${
-                          view.model?.id === m.id
-                            ? "border-accent/50 bg-accent-soft text-ink"
-                            : "border-edge bg-surface text-muted hover:border-edge-strong hover:text-ink"
-                        }`}
-                      >
-                        <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${view.model?.id === m.id ? "bg-accent" : "bg-transparent"}`} />
-                        <span className="truncate">{m.name ?? m.id}</span>
-                      </button>
-                    ))}
-                  </div>
+                  <ModelPicker
+                    models={models}
+                    scopedModels={scopedModels}
+                    current={view.model}
+                    layout="grid"
+                    onPick={(m) => wsSend({ t: "set_model", chatId: view.chatId, provider: m.provider, modelId: m.id })}
+                  />
                 </div>
 
                 <div>

@@ -72,7 +72,7 @@ interface LoungeState {
   /** Terminal-only extension UIs captured by the bridge, per chat. */
   customUi: Record<string, CustomUiScreen[]>;
   // request/response payloads (settings popover, branching, tree, export)
-  modelsPayload: { chatId: string; models: any[] } | null;
+  modelsPayload: { chatId: string; models: any[]; scopedModels: any[] } | null;
   thinkingLevelsPayload: { chatId: string; levels: string[] } | null;
   forkListPayload: { chatId: string; messages: Array<{ entryId: string; text: string }> } | null;
   forkResultPayload: { chatId: string; text: string | null; cancelled: boolean } | null;
@@ -379,7 +379,7 @@ export const useLounge = create<LoungeState>((set, get) => ({
         break;
       }
       case "models":
-        set({ modelsPayload: { chatId: msg.chatId, models: msg.models } });
+        set({ modelsPayload: { chatId: msg.chatId, models: msg.models, scopedModels: msg.scopedModels ?? [] } });
         break;
       case "thinking_levels":
         set({ thinkingLevelsPayload: { chatId: msg.chatId, levels: msg.levels } });

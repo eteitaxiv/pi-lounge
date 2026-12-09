@@ -72,8 +72,8 @@ export function registerWs(app: FastifyInstance, manager: ChatManager) {
             manager.respondExtensionUi(msg.chatId, msg.id, msg.response);
             break;
           case "models": {
-            const models = await manager.availableModels(msg.chatId);
-            send({ t: "models", chatId: msg.chatId, models });
+            const { models, scopedModels } = await manager.availableModels(msg.chatId);
+            send({ t: "models", chatId: msg.chatId, models, scopedModels });
             break;
           }
           case "thinking_levels": {
