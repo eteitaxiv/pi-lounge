@@ -104,9 +104,16 @@ function parseChildren(v: any, depth: number, budget: { n: number }): OpenNode[]
   return v.map((child) => parseNode(child, depth + 1, budget));
 }
 
+/** Canonical children arrays, plus the convenient single-node content alias. */
+function parseNestedChildren(v: any, depth: number, budget: { n: number }): OpenNode[] {
+  if (Array.isArray(v)) return parseChildren(v, depth, budget);
+  if (v && typeof v === "object") return parseChildren([v], depth, budget);
+  return [];
+}
+
 function parseField(v: any): OpenField | null {
   if (!v || typeof v !== "object") return null;
-  const type = str(v.type).toLowerCase();
+  const type = str(v.type ?? "input").toLowerCase();
   const name = str(v.name).trim();
   if (!name) return null;
   const label = optStr(v.label);
@@ -235,35 +242,42 @@ function parseNode(v: any, depth: number, budget: { n: number }): OpenNode {
         .map(parseField)
         .filter((f: OpenField | null): f is OpenField => !!f);
       if (fields.length === 0) throw new Error("form needs at least one field");
-      const action = parseAction(v.action);
+      const submit = v.submit && typeof v.submit === "object" && !Array.isArray(v.submit) ? v.submit : {};
+      const action = parseAction(v.action ?? submit.action);
+      const template =
+        action?.do === "prompt"
+          ? (action.template ?? (/\$\{\w+\}/.test(action.text) ? action.text : undefined))
+          : undefined;
       return {
         type: "form",
         fields,
-        submitLabel: optStr(v.submitLabel) ?? "Send",
+        submitLabel: optStr(v.submitLabel ?? submit.label) ?? "Send",
         ...(action && action.do === "prompt"
-          ? { action: { do: "prompt" as const, text: action.text, template: action.template } }
+          ? { action: { do: "prompt" as const, text: action.text, ...(template ? { template } : {}) } }
           : {}),
       };
     }
     case "tabs": {
-      const tabs = (Array.isArray(v.tabs) ? v.tabs : [])
+      const rawTabs = Array.isArray(v.tabs) ? v.tabs : Array.isArray(v.items) ? v.items : [];
+      const tabs = rawTabs
         .map((tab: any) => {
           if (!tab || typeof tab !== "object") return null;
           const label = str(tab.label).trim();
           if (!label) return null;
-          return { label, children: parseChildren(tab.children, depth, budget) };
+          return { label, children: parseNestedChildren(tab.children ?? tab.content, depth, budget) };
         })
         .filter(Boolean) as Array<{ label: string; children: OpenNode[] }>;
       if (tabs.length === 0) throw new Error("tabs need at least one tab");
       return { type: "tabs", tabs };
     }
     case "accordion": {
-      const sections = (Array.isArray(v.sections) ? v.sections : [])
+      const rawSections = Array.isArray(v.sections) ? v.sections : Array.isArray(v.items) ? v.items : [];
+      const sections = rawSections
         .map((section: any) => {
           if (!section || typeof section !== "object") return null;
           const title = str(section.title).trim();
           if (!title) return null;
-          return { title, children: parseChildren(section.children, depth, budget) };
+          return { title, children: parseNestedChildren(section.children ?? section.content, depth, budget) };
         })
         .filter(Boolean) as Array<{ title: string; children: OpenNode[] }>;
       return { type: "accordion", sections };

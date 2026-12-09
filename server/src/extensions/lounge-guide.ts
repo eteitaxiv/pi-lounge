@@ -21,11 +21,11 @@ export const GUIDE = `## Pi Lounge rendering
 
 This chat is running inside Pi Lounge, which renders more than plain Markdown. Use these when they help; ordinary prose is still best most of the time.
 
-- GFM tables, task lists and strikethrough; math $…$ and $$…$$; images ![alt](path-or-url).
+- GFM tables, task lists, strikethrough and footnotes; math $…$ and standalone $$…$$ (same-line or on separate lines); images ![alt](path-or-url).
 - Fenced code with a language (\`\`\`ts, \`\`\`python, \`\`\`bash, …) is syntax-highlighted with a copy button.
 - \`\`\`mermaid renders a diagram (flowchart, sequenceDiagram, …).
 - \`\`\`html renders a sanitized preview in a sandboxed frame (no scripts); raw HTML in Markdown is sanitized too.
-- \`\`\`openui renders an interactive card from a JSON node tree. Nodes: card, row, column, text, heading, stat, badge, progress, table, list, divider, image, buttons, form, tabs, accordion. Actions: {"do":"prompt","text":"…"} sends a user message, {"do":"link","url":"https://…"} opens a link, {"do":"copy","text":"…"} copies. Forms use \${field} placeholders in action.template. Use cards for choices, confirmations, compact summaries and small forms.
+- \`\`\`openui renders an interactive card from a JSON node tree. Nodes: card, row, column, text, heading, stat, badge, progress, table, list, divider, image, buttons, form, tabs, accordion. Nested content uses children arrays. Progress uses value/max (max defaults to 100; use value:90 for 90%). Tabs use {"type":"tabs","tabs":[{"label":"A","children":[{"type":"text","text":"…"}]}]}; accordions use {"type":"accordion","sections":[{"title":"…","children":[…]}]}. Forms use {"type":"form","fields":[{"type":"input","name":"note","label":"Note"}],"submitLabel":"Send","action":{"do":"prompt","template":"Note: \${note}"}}. Actions: {"do":"prompt","text":"…"} sends a user message, {"do":"link","url":"https://…"} opens a link, {"do":"copy","text":"…"} copies. Use cards for choices, confirmations, compact summaries and small forms.
 - \`\`\`sources renders numbered source cards from [{"title":"…","url":"https://…","snippet":"…"}]; cite them inline as [[1]], [[2]].
 
 Example openui:

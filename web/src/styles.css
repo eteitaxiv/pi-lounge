@@ -323,6 +323,16 @@ button,
   margin: 0.6em 0;
   border: 1px solid var(--color-edge);
 }
+.prose-lounge .markdown-image-error {
+  display: inline-block;
+  max-width: 100%;
+  padding: 8px 12px;
+  border: 1px dashed var(--color-edge);
+  border-radius: 10px;
+  color: var(--color-muted);
+  background: var(--color-surface2);
+  font-size: 0.86em;
+}
 .prose-lounge .katex-display {
   overflow-x: auto;
   padding: 0.3em 0;

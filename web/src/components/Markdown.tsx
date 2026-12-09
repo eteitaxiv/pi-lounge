@@ -13,6 +13,8 @@ import { imageSrc } from "../paths.ts";
 import { IconCheck, IconCopy } from "./icons.tsx";
 import { remarkCitations } from "./remark-citations.ts";
 import { remarkMathCurrency } from "./remark-math-currency.ts";
+import { remarkMathDisplay } from "./remark-math-display.ts";
+import { rehypeFootnoteTargets } from "./rehype-footnotes.ts";
 import { OpenUI } from "./OpenUI.tsx";
 import { Sources } from "./Sources.tsx";
 
@@ -144,6 +146,32 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
+function MarkdownImage({ src, alt, ...rest }: any) {
+  const [failed, setFailed] = useState(false);
+  useEffect(() => setFailed(false), [src]);
+  const resolved = imageSrc(String(src));
+  const label = String(alt ?? "");
+  if (failed) {
+    return (
+      <span className="markdown-image-error">
+        Image unavailable{label ? ` — ${label}` : ""}.{" "}
+        <a href={resolved} target="_blank" rel="noreferrer noopener">
+          Open source
+        </a>
+      </span>
+    );
+  }
+  return (
+    <img
+      src={resolved}
+      alt={label}
+      loading="lazy"
+      {...rest}
+      onError={() => setFailed(true)}
+    />
+  );
+}
+
 const HTML_CSP =
   "default-src 'none'; img-src data: https: http:; style-src 'unsafe-inline'; font-src data:;";
 
@@ -262,9 +290,9 @@ function buildComponents({ streaming, onPrompt }: MarkdownOptions) {
         </code>
       );
     },
-    img({ src, alt, node: _node, ...rest }: any) {
+    img({ src, node: _node, ...rest }: any) {
       if (!src) return null;
-      return <img src={imageSrc(String(src))} alt={alt ?? ""} loading="lazy" {...rest} />;
+      return <MarkdownImage src={src} {...rest} />;
     },
     a({ href, children, node: _node, ...rest }: any) {
       const h = String(href ?? "");
@@ -332,8 +360,8 @@ export const Markdown = memo(function Markdown({
 }: MarkdownProps) {
   const components = useMemo(() => buildComponents({ streaming, onPrompt }), [streaming, onPrompt]);
   const remarkPlugins = breaks
-    ? [remarkGfm, remarkMath, remarkMathCurrency, remarkBreaks, remarkCitations]
-    : [remarkGfm, remarkMath, remarkMathCurrency, remarkCitations];
+    ? [remarkGfm, remarkMath, remarkMathDisplay, remarkMathCurrency, remarkBreaks, remarkCitations]
+    : [remarkGfm, remarkMath, remarkMathDisplay, remarkMathCurrency, remarkCitations];
   return (
     <div className="prose-lounge">
       <ReactMarkdown
@@ -341,6 +369,7 @@ export const Markdown = memo(function Markdown({
         rehypePlugins={[
           rehypeRaw,
           [rehypeSanitize, sanitizeSchema],
+          rehypeFootnoteTargets,
           rehypeKatex,
           [rehypeHighlight, { detect: true, ignoreMissing: true }],
         ]}

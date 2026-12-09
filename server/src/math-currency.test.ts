@@ -5,9 +5,15 @@ import remarkParse from "remark-parse";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import { looksLikeMath, remarkMathCurrency } from "../../web/src/components/remark-math-currency.ts";
+import { remarkMathDisplay } from "../../web/src/components/remark-math-display.ts";
 
 function parse(value: string) {
-  const processor = unified().use(remarkParse).use(remarkGfm).use(remarkMath).use(remarkMathCurrency);
+  const processor = unified()
+    .use(remarkParse)
+    .use(remarkGfm)
+    .use(remarkMath)
+    .use(remarkMathDisplay)
+    .use(remarkMathCurrency);
   return processor.runSync(processor.parse(value));
 }
 
@@ -39,6 +45,29 @@ test("real inline and display math still parse", () => {
   assert.equal(display.children[0].type, "math");
 });
 
+test("standalone same-line display math survives with every delimiter and TeX command", () => {
+  const tree = parse("$$\\int_{-\\infty}^{\\infty} e^{-x^2}\\,dx = \\sqrt{\\pi}$$");
+  assert.equal(tree.children[0].type, "math");
+  assert.equal(tree.children[0].value, "\\int_{-\\infty}^{\\infty} e^{-x^2}\\,dx = \\sqrt{\\pi}");
+  assert.equal(tree.children[0].data.hName, "pre");
+  assert.deepEqual(tree.children[0].data.hChildren[0].children[0], {
+    type: "text",
+    value: "\\int_{-\\infty}^{\\infty} e^{-x^2}\\,dx = \\sqrt{\\pi}",
+  });
+});
+
+test("complex inline TeX is not mistaken for prose between currency amounts", () => {
+  const tree = parse("$\\int_{-\\infty}^{\\infty} e^{-x^2}\\,dx = \\sqrt{\\pi}$");
+  assert.equal(tree.children[0].children[0].type, "inlineMath");
+  assert.equal(tree.children[0].children[0].value, "\\int_{-\\infty}^{\\infty} e^{-x^2}\\,dx = \\sqrt{\\pi}");
+});
+
+test("double dollars inside a sentence stay inline and are never currency-rescued", () => {
+  const tree = parse("before $$x^2$$ after");
+  const math = tree.children[0].children.find((n: any) => n.type === "inlineMath");
+  assert.equal(math.value, "x^2");
+});
+
 test("bare amounts and ranges are not math", () => {
   for (const value of ["$60$", "$7.33$", "$60–73$", "$1,200$", "$18 looks like a third of $50"]) {
     const tree = parse(value);
@@ -59,4 +88,5 @@ test("looksLikeMath rejects prose and accepts TeX", () => {
   assert.equal(looksLikeMath("\\alpha"), true);
   assert.equal(looksLikeMath("60"), false);
   assert.equal(looksLikeMath("60–73"), false);
+  assert.equal(looksLikeMath("\\int_{-\\infty}^{\\infty} e^{-x^2}\\,dx = \\sqrt{\\pi}"), true);
 });

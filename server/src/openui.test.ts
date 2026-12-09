@@ -140,6 +140,60 @@ test("progress clamps and table coerces cells", () => {
   assert.deepEqual(table.rows, [["1", "true", ""]]);
 });
 
+test("tabs, accordion and compact forms accept the intuitive content aliases", () => {
+  const result = parseOpenUI(
+    JSON.stringify({
+      type: "card",
+      children: [
+        {
+          type: "tabs",
+          items: [
+            { label: "Tab A", content: { type: "text", text: "First tab body." } },
+            { label: "Tab B", content: [{ type: "text", text: "Second tab body." }] },
+          ],
+        },
+        {
+          type: "accordion",
+          items: [{ title: "More", content: { type: "text", text: "Expanded body." } }],
+        },
+        {
+          type: "form",
+          fields: [{ name: "note", label: "Quick note", placeholder: "Type something." }],
+          submit: { label: "Append", action: { do: "prompt", text: "Append to notes: ${note}" } },
+        },
+      ],
+    }),
+  );
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  const root = card(result.nodes[0]);
+  const tabs = root.children[0] as Extract<OpenNode, { type: "tabs" }>;
+  assert.equal(tabs.tabs.length, 2);
+  assert.equal(tabs.tabs[0].children[0].type, "text");
+  assert.equal(tabs.tabs[1].children[0].type, "text");
+  const accordion = root.children[1] as Extract<OpenNode, { type: "accordion" }>;
+  assert.equal(accordion.sections[0].children[0].type, "text");
+  const form = root.children[2] as Extract<OpenNode, { type: "form" }>;
+  assert.equal(form.fields[0].type, "input");
+  assert.equal(form.submitLabel, "Append");
+  assert.equal(composeFormText(form, { note: "remember this" }), "Append to notes: remember this");
+});
+
+test("canonical tabs and accordion children arrays remain supported", () => {
+  const result = parseOpenUI(
+    JSON.stringify([
+      { type: "tabs", tabs: [{ label: "One", children: [{ type: "divider" }] }] },
+      { type: "accordion", sections: [{ title: "One", children: [{ type: "divider" }] }] },
+    ]),
+  );
+  assert.equal(result.ok, true);
+  if (!result.ok) return;
+  const tabs = result.nodes[0] as Extract<OpenNode, { type: "tabs" }>;
+  const accordion = result.nodes[1] as Extract<OpenNode, { type: "accordion" }>;
+  assert.equal(tabs.tabs[0].children[0].type, "divider");
+  assert.equal(accordion.sections[0].children[0].type, "divider");
+});
+
 test("deep nesting is refused", () => {
   let node: any = { type: "text", text: "bottom" };
   for (let i = 0; i < 20; i++) node = { type: "card", children: [node] };

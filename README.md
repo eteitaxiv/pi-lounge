@@ -117,6 +117,14 @@ render the same cards read-only.
 }
 ```
 
+Tabs use `tabs: [{label, children: […]}]` and accordions use
+`sections: [{title, children: […]}]`. Forms have typed `fields`, a
+`submitLabel`, and a prompt `action`; `${field}` placeholders in
+`action.template` compose the submitted message. Progress uses `value`/`max`
+(with `max: 100` as the default). For resilience, the parser also accepts
+`items`/`content` aliases for tabs and accordions and a compact
+`submit: {label, action}` form shape.
+
 Sources are a JSON array of `{title, url, snippet}` objects; `[[n]]` markers
 become superscript chips that jump to the matching card.
 

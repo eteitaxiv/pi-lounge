@@ -15,6 +15,7 @@ import { fromMarkdown } from "mdast-util-from-markdown";
 import { gfm } from "micromark-extension-gfm";
 import { gfmFromMarkdown } from "mdast-util-gfm";
 import { visit } from "unist-util-visit";
+import { hasDoubleDollarDelimiter } from "./remark-math-display.ts";
 
 /** Does this look like a TeX expression rather than a currency amount? */
 export function looksLikeMath(value: string): boolean {
@@ -25,6 +26,9 @@ export function looksLikeMath(value: string): boolean {
   // sentence, or several words is almost always two currency amounts with
   // ordinary writing between them. Real TeX does not contain `**bold**`.
   if (/\*\*|__|~~/.test(text)) return false;
+  // An explicit TeX command is stronger evidence than the spaces and command
+  // names (\infty, \sqrt, …) that the prose heuristic below would miscount.
+  if (/\\[a-zA-Z]+/.test(text)) return true;
   if (/[.!?]\s+[A-Z]/.test(text)) return false;
   if ((text.match(/\s+/g) ?? []).length >= 3 && /[a-z]{3,}/.test(text)) return false;
 
@@ -53,9 +57,14 @@ function reparseInline(value: string): any[] {
 }
 
 export function remarkMathCurrency() {
-  return (tree: any) => {
+  return (tree: any, file?: { value?: unknown }) => {
+    const source = typeof file?.value === "string" ? file.value : undefined;
     visit(tree, "inlineMath", (node: any, index: number | undefined, parent: any) => {
       if (index === undefined || !parent) return;
+      // Double dollars are an explicit math delimiter, never currency prose.
+      // Standalone ones have already become display math; inline ones remain
+      // inline, but must not be rescued and lose one of their delimiters.
+      if (hasDoubleDollarDelimiter(node, source)) return;
       const value = String(node.value ?? "");
       if (looksLikeMath(value)) return;
       const replacement = reparseInline(`$${value}$`);
