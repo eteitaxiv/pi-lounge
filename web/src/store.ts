@@ -13,6 +13,7 @@ import type {
   UiPrefs,
 } from "../../server/src/shared/protocol.ts";
 import { saveDefaultWorkspace, setPinned } from "./api.ts";
+import { clearChatReadingLocks } from "./reading.ts";
 
 export interface HistoricalView {
   summary: SessionSummary;
@@ -318,6 +319,10 @@ export const useLounge = create<LoungeState>((set, get) => ({
         if (u.uiDone) extensionUi = extensionUi.filter((r) => r.id !== u.uiDone);
         if (u.append) messages = [...messages, u.append];
         if (u.streaming !== undefined) streaming = u.streaming;
+        // An aborted turn clears the streaming partial without appending a
+        // settled message. No preserved panel will take over the reading
+        // lock, so release it here or the transcript would stop following.
+        if (u.streaming === null && !u.append) clearChatReadingLocks(msg.chatId);
         if (u.toolStatus) {
           messages = messages.map((m) => {
             if (m.kind !== "assistant" || m.id !== u.toolStatus!.messageId) return m;

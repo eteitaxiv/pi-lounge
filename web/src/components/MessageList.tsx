@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { ChatView, StreamingPartial, UiBlock, UiMessage } from "../../../server/src/shared/protocol.ts";
 import { answerBlockKey, answerBlockKeys } from "../../../server/src/shared/answer-first.ts";
 import { Markdown } from "./Markdown.tsx";
@@ -6,6 +6,13 @@ import { NotesPill, Pill, ThinkingPill, ToolCallPill } from "./Pills.tsx";
 import { useLounge } from "../store.ts";
 import { wsSend } from "../ws.ts";
 import { IconBranch, IconCopy, IconEdit } from "./icons.tsx";
+import {
+  getReading,
+  isPreserved,
+  noteProgrammaticScroll,
+  patchReading,
+  readingKey,
+} from "../reading.ts";
 
 async function copyText(text: string) {
   try {
@@ -131,14 +138,32 @@ export function AssistantMessage({
   streaming = false,
   answerKeys,
   onPrompt,
+  chatId = null,
+  ordinal = null,
 }: {
   msg: Extract<UiMessage, { kind: "assistant" }>;
   results: Map<string, UiMessage>;
   streaming?: boolean;
   answerKeys?: Set<string>;
   onPrompt?: (text: string) => void;
+  chatId?: string | null;
+  /** This message's position among assistant messages — stable across the
+   * streaming → settled transition, unlike the server's generated id. */
+  ordinal?: number | null;
 }) {
-  if (streaming) return <StreamingAssistant blocks={msg.blocks} results={results} onPrompt={onPrompt} />;
+  if (streaming) {
+    return (
+      <StreamingAssistant
+        blocks={msg.blocks}
+        results={results}
+        onPrompt={onPrompt}
+        chatId={chatId}
+        ordinal={ordinal}
+      />
+    );
+  }
+  const keyFor = (blockIndex: number) =>
+    chatId && ordinal != null ? readingKey(chatId, ordinal, blockIndex) : undefined;
 
   const blocks = msg.blocks;
   let lastToolIdx = -1;
@@ -154,16 +179,25 @@ export function AssistantMessage({
     .filter(isAnswer)
     .map((b) => (b as any).text)
     .join("\n\n");
-  const earlier = blocks.filter((b, i) => !isAnswer(b, i));
+  const earlier = blocks
+    .map((block, index) => ({ block, index }))
+    .filter(({ block, index }) => !isAnswer(block, index));
+  // A preserved reasoning panel must not ride the entrance animation: its
+  // whole point is that the settled tree appears in exactly the same place.
+  const preservesReading = earlier.some(({ block, index }) => {
+    if (block.type !== "thinking") return false;
+    const key = keyFor(index);
+    return !!key && isPreserved(key);
+  });
 
   return (
-    <div className="group flex gap-3.5 msg-enter">
+    <div className={`group flex gap-3.5 ${preservesReading ? "" : "msg-enter"}`}>
       <Avatar />
       <div className="min-w-0 flex-1 pt-0.5">
         {earlier.length > 0 && (
           <div className="mb-1">
-            {earlier.map((b, i) => (
-              <BlockPill key={i} block={b} results={results} />
+            {earlier.map(({ block, index }) => (
+              <BlockPill key={index} block={block} results={results} stateKey={keyFor(index)} />
             ))}
           </div>
         )}
@@ -194,18 +228,26 @@ function StreamingAssistant({
   blocks,
   results,
   onPrompt,
+  chatId,
+  ordinal,
 }: {
   blocks: UiBlock[];
   results: Map<string, UiMessage>;
   onPrompt?: (text: string) => void;
+  chatId: string | null;
+  ordinal: number | null;
 }) {
+  const keyFor = (blockIndex: number) =>
+    chatId && ordinal != null ? readingKey(chatId, ordinal, blockIndex) : undefined;
   return (
     <div className="group flex gap-3.5 msg-enter">
       <Avatar />
       <div className="min-w-0 flex-1 pt-0.5">
         {blocks.length === 0 && <WorkingIndicator />}
         {blocks.map((b, i) => {
-          if (b.type === "thinking") return <LiveThinking key={i} thinking={b.thinking} redacted={b.redacted} />;
+          if (b.type === "thinking") {
+            return <LiveThinking key={i} thinking={b.thinking} redacted={b.redacted} stateKey={keyFor(i)} />;
+          }
           if (b.type === "toolCall") return <ToolCallPill key={i} block={b} result={results.get(b.id)} />;
           if (b.type === "text") {
             return (
@@ -230,42 +272,133 @@ function WorkingIndicator() {
   );
 }
 
-function LiveThinking({ thinking, redacted }: { thinking: string; redacted?: boolean }) {
+function LiveThinking({
+  thinking,
+  redacted,
+  done = false,
+  stateKey,
+}: {
+  thinking: string;
+  redacted?: boolean;
+  done?: boolean;
+  stateKey?: string;
+}) {
   return (
-    <div className="my-1.5 rounded-xl border border-edge bg-surface/70 px-3 py-2">
-      <div className="mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] text-faint">
-        <span className="h-1.5 w-1.5 rounded-full bg-accent dot-pulse" />
+    <div
+      data-thinking-key={stateKey}
+      className="my-1.5 rounded-xl border border-edge bg-surface/70 px-3 py-2"
+    >
+      <div
+        className={`mb-1 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-[0.08em] ${
+          done ? "text-muted" : "text-faint"
+        }`}
+      >
+        <span className={`h-1.5 w-1.5 rounded-full ${done ? "bg-sage" : "bg-accent dot-pulse"}`} />
         {redacted ? "Thinking privately" : "Thinking"}
       </div>
-      {!redacted && thinking && <LiveThinkingText text={thinking} />}
+      {!redacted && thinking && <LiveThinkingText text={thinking} done={done} stateKey={stateKey} />}
     </div>
   );
 }
 
-function LiveThinkingText({ text }: { text: string }) {
+function LiveThinkingText({
+  text,
+  done,
+  stateKey,
+}: {
+  text: string;
+  done: boolean;
+  stateKey?: string;
+}) {
   const ref = useRef<HTMLPreElement>(null);
   // Follow the stream only while the reader is at the bottom. Scrolling up
   // to read pauses auto-follow, exactly like the main transcript.
   const stick = useRef(true);
 
+  // Measure from the <pre>'s own ref: a child layout effect can run before
+  // the parent host element's ref is attached, so a parent ref is null here.
+  const panelEl = useCallback(
+    () => ref.current?.closest("[data-thinking-key]") as HTMLElement | null,
+    [],
+  );
+
+  const saveAnchor = useCallback(() => {
+    if (!stateKey) return;
+    const entry = getReading(stateKey);
+    // Don't create bookkeeping for panels nobody is reading.
+    if (!entry || (!entry.reading && !entry.preserved)) return;
+    const root = panelEl();
+    if (!root) return;
+    patchReading(stateKey, { anchorTop: root.getBoundingClientRect().top });
+  }, [stateKey, panelEl]);
+
+  // A preserved panel is a fresh mount (the settled answer-first tree), so
+  // put its scroll back and compensate the outer scroller before paint. The
+  // reader sees the same line in the same place; only the header changed.
+  useLayoutEffect(() => {
+    if (!stateKey) return;
+    const entry = getReading(stateKey);
+    if (!entry?.preserved) return;
+    const el = ref.current;
+    if (el) {
+      el.scrollTop = entry.scrollTop;
+      stick.current = false;
+    }
+    const root = panelEl();
+    const scroller = ref.current?.closest("[data-scroll-area]") as HTMLElement | null;
+    if (root && scroller && Number.isFinite(entry.anchorTop)) {
+      const delta = root.getBoundingClientRect().top - entry.anchorTop;
+      if (Math.abs(delta) > 1) {
+        noteProgrammaticScroll();
+        scroller.scrollTop += delta;
+      }
+    }
+  }, [stateKey, panelEl]);
+
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const onScroll = () => {
-      stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+      const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 24;
+      stick.current = atBottom;
+      if (!stateKey) return;
+      const root = panelEl();
+      const anchorTop = root ? root.getBoundingClientRect().top : 0;
+      if (done) {
+        // Once preserved, the panel stays; scrolling to its end only
+        // releases the outer-scroll lock.
+        patchReading(stateKey, { reading: !atBottom, scrollTop: el.scrollTop, anchorTop });
+      } else if (atBottom) {
+        patchReading(stateKey, { reading: false, preserved: false, scrollTop: el.scrollTop, anchorTop });
+      } else {
+        patchReading(stateKey, { reading: true, preserved: true, scrollTop: el.scrollTop, anchorTop });
+      }
     };
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => el.removeEventListener("scroll", onScroll);
-  }, []);
+  }, [stateKey, done, panelEl]);
 
   useEffect(() => {
     const el = ref.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
-  }, [text]);
+    if (el && stick.current && !done) el.scrollTop = el.scrollHeight;
+    saveAnchor();
+  }, [text, done, saveAnchor]);
+
+  // The outer transcript may move the panel while the reader is in it;
+  // keep the anchor current so the settle compensation is exact.
+  useEffect(() => {
+    if (!stateKey) return;
+    const scroller = ref.current?.closest("[data-scroll-area]") as HTMLElement | null;
+    if (!scroller) return;
+    const onOuterScroll = () => saveAnchor();
+    scroller.addEventListener("scroll", onOuterScroll, { passive: true });
+    return () => scroller.removeEventListener("scroll", onOuterScroll);
+  }, [stateKey, saveAnchor]);
 
   return (
     <pre
       ref={ref}
+      style={{ overflowAnchor: "none" }}
       className="max-h-64 overflow-auto whitespace-pre-wrap font-mono text-[11.5px] leading-relaxed text-muted [overflow-wrap:anywhere]"
     >
       {text}
@@ -273,8 +406,23 @@ function LiveThinkingText({ text }: { text: string }) {
   );
 }
 
-function BlockPill({ block, results }: { block: UiBlock; results: Map<string, UiMessage> }) {
-  if (block.type === "thinking") return <ThinkingPill thinking={block.thinking} redacted={block.redacted} />;
+function BlockPill({
+  block,
+  results,
+  stateKey,
+}: {
+  block: UiBlock;
+  results: Map<string, UiMessage>;
+  stateKey?: string;
+}) {
+  if (block.type === "thinking") {
+    if (stateKey && isPreserved(stateKey)) {
+      return (
+        <LiveThinking thinking={block.thinking} redacted={block.redacted} done stateKey={stateKey} />
+      );
+    }
+    return <ThinkingPill thinking={block.thinking} redacted={block.redacted} />;
+  }
   if (block.type === "toolCall") return <ToolCallPill block={block} result={results.get(block.id)} />;
   if (block.type === "text") return <NotesPill text={block.text} />;
   return null;
@@ -307,10 +455,14 @@ export function StreamingMessage({
   partial,
   results,
   onPrompt,
+  chatId = null,
+  ordinal = null,
 }: {
   partial: StreamingPartial;
   results: Map<string, UiMessage>;
   onPrompt?: (text: string) => void;
+  chatId?: string | null;
+  ordinal?: number | null;
 }) {
   const fake = {
     kind: "assistant" as const,
@@ -321,7 +473,16 @@ export function StreamingMessage({
     usage: partial.usage,
     timestamp: partial.startedAt,
   };
-  return <AssistantMessage msg={fake} results={results} streaming onPrompt={onPrompt} />;
+  return (
+    <AssistantMessage
+      msg={fake}
+      results={results}
+      streaming
+      onPrompt={onPrompt}
+      chatId={chatId}
+      ordinal={ordinal}
+    />
+  );
 }
 
 /** Build toolCallId → toolResult lookup for one transcript. */
@@ -334,6 +495,15 @@ export function resultIndex(messages: UiMessage[]): Map<string, UiMessage> {
 export function MessageList({ view, chatId }: { view: Pick<ChatView, "messages" | "streaming">; chatId?: string | null }) {
   const results = resultIndex(view.messages);
   const answerKeys = answerBlockKeys(view.messages);
+  // Stable identity for reasoning panels across the streaming → settled
+  // handoff: the streaming partial is the next assistant message, so its
+  // ordinal is the number of assistant messages already in the transcript.
+  const ordinals = new Map<string, number>();
+  let assistantCount = 0;
+  for (const m of view.messages) {
+    if (m.kind === "assistant") ordinals.set(m.id, assistantCount++);
+  }
+  const streamingOrdinal = assistantCount;
   const sendPrompt = useCallback(
     (text: string) => {
       if (chatId) wsSend({ t: "prompt", chatId, message: text });
@@ -369,6 +539,8 @@ export function MessageList({ view, chatId }: { view: Pick<ChatView, "messages" 
                 results={results}
                 answerKeys={answerKeys}
                 onPrompt={onPrompt}
+                chatId={chatId}
+                ordinal={ordinals.get(m.id) ?? null}
               />
             );
           case "toolResult":
@@ -396,7 +568,15 @@ export function MessageList({ view, chatId }: { view: Pick<ChatView, "messages" 
             return null;
         }
       })}
-      {view.streaming && <StreamingMessage partial={view.streaming} results={results} onPrompt={onPrompt} />}
+      {view.streaming && (
+        <StreamingMessage
+          partial={view.streaming}
+          results={results}
+          onPrompt={onPrompt}
+          chatId={chatId}
+          ordinal={streamingOrdinal}
+        />
+      )}
     </div>
   );
 }

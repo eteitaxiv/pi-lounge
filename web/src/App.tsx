@@ -20,6 +20,11 @@ import { MemoryView } from "./views/MemoryView.tsx";
 import { SystemView } from "./views/SystemView.tsx";
 import { SkillsView } from "./views/SkillsView.tsx";
 import { IconBook, IconChat, IconClock, IconLogo, IconPlus } from "./components/icons.tsx";
+import {
+  clearChatReadingLocks,
+  isProgrammaticScroll,
+  useReadingLock,
+} from "./reading.ts";
 
 function useIsMobile() {
   const [mobile, setMobile] = useState(() => window.matchMedia("(max-width: 899px)").matches);
@@ -167,33 +172,75 @@ function ResizeHandle({ onResize }: { onResize: (width: number) => void }) {
   );
 }
 
-function ScrollArea({ children, scrollKey }: { children: React.ReactNode; scrollKey: string }) {
+function ScrollArea({
+  children,
+  scrollKey,
+  readingChatId = null,
+}: {
+  children: React.ReactNode;
+  scrollKey: string;
+  readingChatId?: string | null;
+}) {
   const ref = useRef<HTMLDivElement>(null);
   const stick = useRef(true);
+  const reading = useReadingLock(readingChatId);
+
+  // Scrolling up inside a reasoning panel takes control of the outer
+  // transcript too: the answer may keep streaming below, but the reader's
+  // place must not move. Returning to the panel's live edge hands control
+  // back only if the outer transcript is still at its own bottom — the
+  // reader may have scrolled it elsewhere in the meantime.
+  const wasReading = useRef(false);
+  useEffect(() => {
+    const el = ref.current;
+    if (reading) {
+      stick.current = false;
+      wasReading.current = true;
+    } else if (wasReading.current) {
+      wasReading.current = false;
+      if (el && el.scrollHeight - el.scrollTop - el.clientHeight < 140) {
+        stick.current = true;
+      }
+    }
+  }, [reading]);
 
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     const onScroll = () => {
-      stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
+      // Anchor restoration moved us programmatically; it is not the reader
+      // taking over and must not release the lock or change stickiness.
+      if (isProgrammaticScroll()) return;
+      const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 140;
+      stick.current = atBottom;
+      // A deliberate outer scroll means the reader moved on. Releasing the
+      // lock lets normal stick-to-bottom behaviour resume; scrolling back to
+      // the bottom re-arms it.
+      if (readingChatId) clearChatReadingLocks(readingChatId);
     };
     el.addEventListener("scroll", onScroll, { passive: true });
     return () => el.removeEventListener("scroll", onScroll);
-  }, []);
+  }, [readingChatId]);
 
   useEffect(() => {
     const el = ref.current;
     if (el) el.scrollTop = el.scrollHeight;
     stick.current = true;
-  }, [scrollKey]);
+    if (readingChatId) clearChatReadingLocks(readingChatId);
+  }, [scrollKey, readingChatId]);
 
   useEffect(() => {
     const el = ref.current;
-    if (el && stick.current) el.scrollTop = el.scrollHeight;
+    if (el && stick.current && !reading) el.scrollTop = el.scrollHeight;
   });
 
   return (
-    <div ref={ref} className="min-h-0 flex-1 overflow-y-auto">
+    <div
+      ref={ref}
+      data-scroll-area
+      style={{ overflowAnchor: "none" }}
+      className="min-h-0 flex-1 overflow-y-auto"
+    >
       {children}
     </div>
   );
@@ -343,7 +390,7 @@ export default function App() {
           <SystemView />
         ) : view ? (
           <>
-            <ScrollArea scrollKey={scrollKey}>
+            <ScrollArea scrollKey={scrollKey} readingChatId={view.chatId}>
               <MessageList view={view} chatId={view.chatId} />
             </ScrollArea>
             {view.extensionUi.length > 0 && (
