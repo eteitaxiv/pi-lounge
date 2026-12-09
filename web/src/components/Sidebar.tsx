@@ -28,6 +28,23 @@ import {
 const isMac =
   typeof navigator !== "undefined" && /Mac|iPhone|iPad|iPod/.test(navigator.platform || navigator.userAgent);
 
+const storedBool = (key: string) => {
+  try {
+    return localStorage.getItem(key) === "1";
+  } catch {
+    return false;
+  }
+};
+
+const storedSet = (key: string): Set<string> => {
+  try {
+    const value = JSON.parse(localStorage.getItem(key) ?? "[]");
+    return new Set(Array.isArray(value) ? value.filter((v) => typeof v === "string") : []);
+  } catch {
+    return new Set();
+  }
+};
+
 function groupLabel(mtime: number): string {
   const d = new Date(mtime);
   const now = new Date();
@@ -67,7 +84,31 @@ export function Sidebar() {
     connected,
     } = useLounge();
   const [showAll, setShowAll] = useState(false);
+  const [historyCollapsed, setHistoryCollapsed] = useState(() => storedBool("lounge.historyCollapsed"));
+  const [collapsedGroups, setCollapsedGroups] = useState<Set<string>>(() => storedSet("lounge.collapsedGroups"));
   const [menu, setMenu] = useState<{ target: RowTarget; x: number; y: number } | null>(null);
+
+  const toggleHistory = () => {
+    setHistoryCollapsed((current) => {
+      const next = !current;
+      try {
+        localStorage.setItem("lounge.historyCollapsed", next ? "1" : "0");
+      } catch {}
+      return next;
+    });
+  };
+
+  const toggleGroup = (label: string) => {
+    setCollapsedGroups((current) => {
+      const next = new Set(current);
+      if (next.has(label)) next.delete(label);
+      else next.add(label);
+      try {
+        localStorage.setItem("lounge.collapsedGroups", JSON.stringify([...next]));
+      } catch {}
+      return next;
+    });
+  };
 
   const closeOnMobile = () => {
     if (window.matchMedia("(max-width: 899px)").matches && useLounge.getState().leftOpen) {
@@ -204,17 +245,34 @@ export function Sidebar() {
       <div className="min-h-0 flex-1 overflow-y-auto px-2 pb-3">
         {pinnedSessions.length > 0 && (
           <Section label="Pinned">
-            {pinnedSessions.map((s) => (
-              <ChatRow
-                key={s.file}
-                active={useLounge.getState().history?.summary.file === s.file && !activeChatId}
-                onClick={() => openPinned(s)}
-                onMenu={(e) => openMenu(e, { kind: "session", session: s })}
-                leading={<IconPin size={11} className="shrink-0 text-accent" />}
-                title={s.title ?? "Untitled"}
-                trailing={<WorkspaceTag cwd={s.cwd} />}
-              />
-            ))}
+            {pinnedSessions.map((s) => {
+              const live = liveChats.find((c) => c.sessionFile === s.file);
+              return (
+                <ChatRow
+                  key={s.file}
+                  active={useLounge.getState().history?.summary.file === s.file && !activeChatId}
+                  onClick={() => openPinned(s)}
+                  onMenu={(e) => openMenu(e, { kind: "session", session: s })}
+                  leading={
+                    <span
+                      className="relative flex h-4 w-4 shrink-0 items-center justify-center"
+                      title={live ? (live.running ? "Live · running" : "Live · idle") : "Not live"}
+                    >
+                      <IconPin size={11} className="shrink-0 text-accent" />
+                      {live && (
+                        <span
+                          className={`absolute -bottom-0.5 -right-0.5 h-1.5 w-1.5 rounded-full ring-2 ring-elevated ${
+                            live.running ? "bg-accent dot-pulse" : "bg-sage"
+                          }`}
+                        />
+                      )}
+                    </span>
+                  }
+                  title={s.title ?? "Untitled"}
+                  trailing={<WorkspaceTag cwd={s.cwd} />}
+                />
+              );
+            })}
           </Section>
         )}
 
@@ -266,22 +324,46 @@ export function Sidebar() {
           </div>
         )}
 
-        {visibleGroups.map(([label, items]) => (
-          <Section key={label} label={label}>
-            {items.map((s) => (
-              <ChatRow
-                key={s.file}
-                active={useLounge.getState().history?.summary.file === s.file && !activeChatId}
-                onClick={() => void openSession(s.file)}
-                onMenu={(e) => openMenu(e, { kind: "session", session: s })}
-                title={s.title ?? "Untitled"}
-                trailing={<WorkspaceTag cwd={s.cwd} />}
-              />
-            ))}
-          </Section>
-        ))}
+        {groups.length > 0 && (
+          <div className="mt-3 flex items-center gap-2 px-3 pb-1">
+            <span className="text-[10.5px] font-semibold uppercase tracking-[0.09em] text-faint">History</span>
+            <button
+              onClick={toggleHistory}
+              className="ml-auto flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[10.5px] text-faint transition-colors hover:bg-surface2 hover:text-muted"
+              title={historyCollapsed ? "Expand all sections below Live now" : "Collapse all sections below Live now"}
+            >
+              {historyCollapsed ? <IconChevronRight size={12} /> : <IconChevronDown size={12} />}
+              {historyCollapsed ? "Show all" : "Collapse all"}
+            </button>
+          </div>
+        )}
 
-        {!showAll && hiddenCount > 0 && (
+        {!historyCollapsed || search ? (
+          <>
+            {visibleGroups.map(([label, items]) => (
+              <Section
+                key={label}
+                label={label}
+                collapsible
+                collapsed={!search && collapsedGroups.has(label)}
+                onToggle={() => toggleGroup(label)}
+              >
+                {items.map((s) => (
+                  <ChatRow
+                    key={s.file}
+                    active={useLounge.getState().history?.summary.file === s.file && !activeChatId}
+                    onClick={() => void openSession(s.file)}
+                    onMenu={(e) => openMenu(e, { kind: "session", session: s })}
+                    title={s.title ?? "Untitled"}
+                    trailing={<WorkspaceTag cwd={s.cwd} />}
+                  />
+                ))}
+              </Section>
+            ))}
+          </>
+        ) : null}
+
+        {!historyCollapsed && !showAll && hiddenCount > 0 && (
           <button
             onClick={() => setShowAll(true)}
             className="mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[12px] text-faint transition-colors hover:bg-surface2 hover:text-muted"
@@ -289,7 +371,7 @@ export function Sidebar() {
             <IconChevronDown size={13} /> Show {hiddenCount} older chats
           </button>
         )}
-        {showAll && groups.length > 3 && (
+        {!historyCollapsed && showAll && groups.length > 3 && (
           <button
             onClick={() => setShowAll(false)}
             className="mt-2 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-[12px] text-faint transition-colors hover:bg-surface2 hover:text-muted"
@@ -327,11 +409,34 @@ export function Sidebar() {
   );
 }
 
-function Section({ label, children }: { label: string; children: React.ReactNode }) {
+function Section({
+  label,
+  children,
+  collapsible = false,
+  collapsed = false,
+  onToggle,
+}: {
+  label: string;
+  children: React.ReactNode;
+  collapsible?: boolean;
+  collapsed?: boolean;
+  onToggle?: () => void;
+}) {
   return (
     <div className="mt-3 first:mt-1">
-      <div className="px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-faint">{label}</div>
-      <div className="space-y-0.5">{children}</div>
+      {collapsible ? (
+        <button
+          onClick={onToggle}
+          className="flex w-full items-center gap-1 px-3 pb-1 text-left text-[10.5px] font-semibold uppercase tracking-[0.09em] text-faint transition-colors hover:text-muted"
+          title={collapsed ? `Expand ${label}` : `Collapse ${label}`}
+        >
+          {collapsed ? <IconChevronRight size={11} /> : <IconChevronDown size={11} />}
+          <span className="truncate">{label}</span>
+        </button>
+      ) : (
+        <div className="px-3 pb-1 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-faint">{label}</div>
+      )}
+      {!collapsed && <div className="space-y-0.5">{children}</div>}
     </div>
   );
 }
