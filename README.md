@@ -2,35 +2,43 @@
 
 **A chat-first web surface for [pi](https://pi.dev) as a personal assistant — not a coding IDE.**
 
-Pi Lounge turns a pi harness into a quiet, warm room: chats, a curated
-knowledge base, long-term memory, scheduled agent runs, and the system prompt
-itself — all in one installable web app. It is built for people who use pi as
-a companion and life/work assistant, where the human reads prose and the
-agent writes the code.
+Pi Lounge turns a pi harness into a quiet, warm room: conversations, a
+curated knowledge base, long-term memory, scheduled agent runs, and the
+system prompt itself — all in one installable web app. It is built for
+people who use pi as a companion and life/work assistant, where the human
+reads prose and the agent writes the code.
 
 > ChatGPT's living room, powered by your pi.
 
+**Status: feature-complete and daily-driven.** The core is finished; polish,
+small UI refinements, and little abilities continue as they come up.
+
 ![Pi Lounge — home](docs/screenshots/home.png)
 
-## Why
+## Why Pi Lounge
 
 Most pi web UIs are built for developers: terminals, diffs, worktrees, agent
 tabs. Pi Lounge is built for the other use of pi — the personal assistant
 harness. If a feature only makes sense to a programmer staring at a repo, it
 does not ship. What ships instead:
 
-- **Server-owned conversations.** Every live chat is a real `pi --mode rpc`
-  child process. Close the browser, the agent keeps working; every fresh
-  launch opens the hello page, with live chats — including turns still
-  streaming — one tap away in the sidebar.
-- **Answer-first rendering.** The final assistant text is always the expanded
-  answer. Thinking and tool activity collapse into friendly pills
+- **Server-owned conversations.** Every live chat is a real
+  `pi --mode rpc` child process. Close the browser and the agent keeps
+  working; every fresh launch opens the hello page, with live chats —
+  including turns still streaming — one tap away in the sidebar.
+- **Answer-first rendering.** The final assistant text is always the
+  expanded answer. Thinking and tool activity collapse into friendly pills
   (💾 memory, 📚 knowledge, 📜 mevzuat, 🔎 search…), with optional
-  "always open" preferences.
+  "always open" preferences. A narrow bookkeeping exception keeps a real
+  answer visible when it is followed only by memory/knowledge writes and a
+  brief acknowledgement.
 - **Rich, safe rendering.** Mermaid diagrams, syntax-highlighted code,
   sanitized raw HTML, sandboxed HTML previews, OpenUI-style interactive
-  cards (buttons and forms that send real prompts), and numbered
-  citations/sources — all rendered from ordinary Markdown fences.
+  cards, and numbered citations/sources — all from ordinary Markdown
+  fences. See the [rendering guide](#rendering-guide).
+- **A real conversation toolkit.** Full-text search across every session,
+  pins, branching from any user message, a session tree with fork-here,
+  markdown export, shareable HTML export, and pi-ete-titles naming.
 - **Knowledge Studio.** Browse, search, read, and edit the curated Markdown
   knowledge base with word-budget bars, live preview, and the same hard
   1000-word guard the agent's own tools enforce.
@@ -39,31 +47,77 @@ does not ship. What ships instead:
 - **Schedules.** pi-scheduler's headless runs as a first-class view:
   cadence, next/last run, run-now, pause/resume, live journal logs, and a
   jump to the run's session.
-- **System editor.** Edit `SYSTEM.md` and the `pi-ete-variables` profile with
-  validation, placeholder chips, and a substituted preview.
+- **System editor.** Edit `SYSTEM.md` and the `pi-ete-variables` profile
+  with validation, placeholder chips, and a substituted preview.
+- **Skills, without the terminal.** See every skill pi can load, grouped by
+  user/project/package, read its `SKILL.md`, and toggle model invocation —
+  disabled skills stay available as `/skill:name`.
+- **A mini file manager.** Upload, new text file, new folder, drag files
+  into folders, rename, move, delete, download, drag-to-attach, and a
+  Notepad-level in-sidebar editor for text/Markdown — a bookshelf, never a
+  cockpit.
+- **Composer that speaks pi.** `@` file search with quoted mentions for
+  paths containing spaces, image paste/drop, any-file upload into the
+  workspace, slash-command discovery, and steering while a turn runs.
 - **A real settings page.** Appearance, chat-display preferences, default
   workspace, and per-chat model, thinking, steering, auto-compaction, and
   token/cost stats. The model picker mirrors pi's scoped set by default,
   switches to the full catalogue on demand, and groups models by provider.
-- **A mini file manager.** Upload, new text file, new folder, drag files into
-  folders, rename, move, delete, download, drag-to-attach, and a
-  Notepad-level in-sidebar editor for text/Markdown — a bookshelf, never a
-  cockpit.
 - **Mobile-first PWA.** Installable on iOS and Android, safe-area aware,
   sidebars that never ambush you on a phone.
-- **No telemetry. No accounts. No cloud.** Your pi, your files, your network.
+- **No telemetry. No accounts. No cloud.** Your pi, your files, your
+  network.
 
 ## Screenshots
 
-| Chat | Knowledge Studio |
+| Chat | Rich rendering |
 | --- | --- |
-| ![Chat](docs/screenshots/chat.png) | ![Knowledge](docs/screenshots/knowledge.png) |
-| **Memory** | **Schedules** |
-| ![Memory](docs/screenshots/memory.png) | ![Schedules](docs/screenshots/schedules.png) |
-| **System editor** | **Settings** |
-| ![System](docs/screenshots/system.png) | ![Settings](docs/screenshots/settings.png) |
+| ![Chat](docs/screenshots/chat.png) | ![Rich rendering](docs/screenshots/rendering.png) |
+| **Knowledge Studio** | **Memory** |
+| ![Knowledge](docs/screenshots/knowledge.png) | ![Memory](docs/screenshots/memory.png) |
+| **Schedules** | **System editor** |
+| ![Schedules](docs/screenshots/schedules.png) | ![System](docs/screenshots/system.png) |
+| **Settings** | **Mobile** |
+| ![Settings](docs/screenshots/settings.png) | ![Mobile](docs/screenshots/mobile.png) |
 
-<p align="center"><img src="docs/screenshots/mobile.png" width="320" alt="Pi Lounge on a phone" /></p>
+## Rendering guide
+
+Assistant messages render Markdown with a few deliberate extensions. They
+are ordinary fenced blocks, so the model can use them without special
+tooling — and the Lounge companion extension teaches it the menu.
+
+| Syntax | What renders |
+| --- | --- |
+| ```` ```ts ````, ```` ```python ````, … | Syntax-highlighted code with a language bar and copy button |
+| ```` ```mermaid ```` | A diagram (flowchart, sequence, …), rendered lazily with strict security |
+| ```` ```html ```` | A sanitized preview in a sandboxed iframe, with a Code toggle |
+| Raw HTML in Markdown | Sanitized inline HTML — no scripts, event handlers, or `javascript:` URLs |
+| ```` ```openui ```` | An interactive card: buttons, forms, tabs, tables, stats, and more |
+| ```` ```sources ```` + `[[1]]` | Numbered source cards and inline citation chips that scroll to them |
+| `$…$`, `$$…$$` | Inline and display math via KaTeX |
+| `![alt](path-or-url)` | Images from the web or the workspace file API |
+
+OpenUI cards are declarative JSON, not executable code. A card can send a
+prompt, open an http(s) link, or copy text; forms compose a message from
+their fields. Live chats are interactive, while history and non-chat views
+render the same cards read-only.
+
+```json
+{
+  "type": "card",
+  "title": "Choose",
+  "children": [{
+    "type": "buttons",
+    "items": [
+      { "label": "Option A", "action": { "do": "prompt", "text": "I choose A" } },
+      { "label": "Option B", "action": { "do": "prompt", "text": "I choose B" } }
+    ]
+  }]
+}
+```
+
+Sources are a JSON array of `{title, url, snippet}` objects; `[[n]]` markers
+become superscript chips that jump to the matching card.
 
 ## Architecture
 
@@ -98,12 +152,16 @@ embed pi; it supervises real pi processes.
   replays full chat state after a connection drop, including an in-flight
   turn. Fresh launches and reloads deliberately start on the hello page;
   live chats stay server-side and are one tap away.
+- **Two small extensions ship inside Lounge.** `lounge-bridge.ts` captures
+  terminal-only extension UIs (headless TUI → ANSI → browser dialog) and
+  records pi's scoped model list. `lounge-guide.ts` injects the rendering
+  menu only when `PI_LOUNGE=1` and registers `/lounge`.
 
 ## The extensions that power it
 
 Pi Lounge is deliberately thin. The intelligence lives in pi and its
-extensions. These are the ones Lounge gives a dedicated surface to; they
-are published independently from
+extensions. These are the ones Lounge gives a dedicated surface to; the
+`pi-ete-*` packages are published independently from
 [eteitaxiv/pi-extensions](https://github.com/eteitaxiv/pi-extensions).
 
 ### pi-ete-knowledge — the Knowledge Studio
@@ -282,7 +340,8 @@ rather than adding it to Lounge.
 
 File mutations are confined to your home directory and refuse
 credential/state directories (`.ssh`, `.gnupg`, `.pi`, `.agents`,
-`.config`, `.local`, …).
+`.config`, `.local`, …). Rendered HTML is sanitized, and HTML previews run
+in a sandboxed iframe with no scripts, same-origin access, or forms.
 
 ## Development
 
@@ -308,17 +367,17 @@ docs/     Screenshots
 Working conventions live in `AGENTS.md` (kept local); the product and
 architecture plan lives in `PLAN.md` (also local).
 
-## Roadmap
+## Status & roadmap
 
-Done: chat surface, PWA, reconnect, Knowledge Studio, Mnemosyne browser,
-Schedules, System editor, Settings, search, pins, mini file manager,
-rich rendering (mermaid, highlighted code, sanitized/sandboxed HTML),
-OpenUI-style interactive cards, citations/sources, and the `/lounge`
-companion extension.
+**The core is feature-complete.** Chat, PWA, reconnect, Knowledge Studio,
+Mnemosyne browser, Schedules, System editor, Settings, search, pins, the
+mini file manager, rich rendering, OpenUI-style cards, citations/sources,
+and the `/lounge` companion extension are all shipped and in daily use.
 
-Someday, maybe: voice (local STT/TTS), household multi-user, npm publishing
-with a `pi install npm:` listing, and a shared `pi-knowledge-core` package
-when the validation rules next change.
+Ongoing work is polish: small UI refinements, ergonomics, and little
+abilities as they come up. Someday, maybe: voice (local STT/TTS), household
+multi-user, npm publishing with a `pi install npm:` listing, and a shared
+`pi-knowledge-core` package when the validation rules next change.
 
 Non-goals, forever: terminal panes, git/diff UI, worktrees, agent-tab
 strips, code sandboxes, cloud relays, telemetry of any kind.
