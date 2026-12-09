@@ -12,6 +12,7 @@ import { useLounge } from "../store.ts";
 import { imageSrc } from "../paths.ts";
 import { IconCheck, IconCopy } from "./icons.tsx";
 import { remarkCitations } from "./remark-citations.ts";
+import { remarkMathCurrency } from "./remark-math-currency.ts";
 import { OpenUI } from "./OpenUI.tsx";
 import { Sources } from "./Sources.tsx";
 
@@ -331,8 +332,8 @@ export const Markdown = memo(function Markdown({
 }: MarkdownProps) {
   const components = useMemo(() => buildComponents({ streaming, onPrompt }), [streaming, onPrompt]);
   const remarkPlugins = breaks
-    ? [remarkGfm, remarkMath, remarkBreaks, remarkCitations]
-    : [remarkGfm, remarkMath, remarkCitations];
+    ? [remarkGfm, remarkMath, remarkMathCurrency, remarkBreaks, remarkCitations]
+    : [remarkGfm, remarkMath, remarkMathCurrency, remarkCitations];
   return (
     <div className="prose-lounge">
       <ReactMarkdown

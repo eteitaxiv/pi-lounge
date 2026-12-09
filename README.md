@@ -346,9 +346,9 @@ in a sandboxed iframe with no scripts, same-origin access, or forms.
 ## Development
 
 ```bash
-npm test          # 91 unit tests (framing, parsing, search, knowledge,
+npm test          # 96 unit tests (framing, parsing, search, knowledge,
                   # fs safety, settings, titles, extension-dialog parsing,
-                  # OpenUI, citations, Lounge guide)
+                  # OpenUI, citations, currency-safe math, Lounge guide)
 npm run build     # production web build
 npm run dev       # server with --watch
 npm run dev:web   # Vite dev server with API/WS proxy
