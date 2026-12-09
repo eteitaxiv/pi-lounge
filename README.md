@@ -39,9 +39,11 @@ does not ship. What ships instead:
   validation, placeholder chips, and a substituted preview.
 - **A real settings page.** Appearance, chat-display preferences, default
   workspace, and per-chat model, thinking, steering, auto-compaction, and
-  token/cost stats.
-- **A mini file manager.** Upload, new folder, drag files into folders,
-  rename, move, delete, download, drag-to-attach — a bookshelf, never a
+  token/cost stats. The model picker mirrors pi's scoped set by default,
+  switches to the full catalogue on demand, and groups models by provider.
+- **A mini file manager.** Upload, new text file, new folder, drag files into
+  folders, rename, move, delete, download, drag-to-attach, and a
+  Notepad-level in-sidebar editor for text/Markdown — a bookshelf, never a
   cockpit.
 - **Mobile-first PWA.** Installable on iOS and Android, safe-area aware,
   sidebars that never ambush you on a phone.
@@ -269,7 +271,7 @@ credential/state directories (`.ssh`, `.gnupg`, `.pi`, `.agents`,
 ## Development
 
 ```bash
-npm test          # 62 unit tests (framing, parsing, search, knowledge,
+npm test          # 74 unit tests (framing, parsing, search, knowledge,
                   # fs safety, settings, titles, extension-dialog parsing)
 npm run build     # production web build
 npm run dev       # server with --watch
