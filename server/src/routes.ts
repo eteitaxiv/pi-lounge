@@ -5,7 +5,7 @@ import { homedir } from "node:os";
 import type { SessionScanner } from "./sessions/scan.ts";
 import type { ChatManager } from "./chats/manager.ts";
 import { getSettings, isPinned, updateSettings } from "./settings.ts";
-import { deletePath, makeDir, movePath, uploadFile } from "./fs/ops.ts";
+import { deletePath, makeDir, movePath, uploadFile, writeTextFile } from "./fs/ops.ts";
 import { listFiles, searchEntries } from "./fs/fileindex.ts";
 import { listSkills, readSkill, setSkillDisabled } from "./skills/store.ts";
 import { forgetMemory, memoryStats, recallMemories, recentMemories, sleepMemory } from "./memory/store.ts";
@@ -324,6 +324,18 @@ export function registerRoutes(app: FastifyInstance, scanner: SessionScanner, ma
     }
     try {
       return await uploadFile(body.dir, body.name, body.data);
+    } catch (err) {
+      return fsErr(reply, err);
+    }
+  });
+
+  app.put("/api/fs/text", async (req, reply) => {
+    const body = req.body as any;
+    if (typeof body?.path !== "string" || typeof body?.content !== "string") {
+      return reply.code(400).send({ error: "path and content required" });
+    }
+    try {
+      return await writeTextFile(body.path, body.content, { createOnly: body?.createOnly === true });
     } catch (err) {
       return fsErr(reply, err);
     }

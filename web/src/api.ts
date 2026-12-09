@@ -351,4 +351,19 @@ export async function fsUpload(dir: string, name: string, base64: string): Promi
   );
 }
 
+/** Create or overwrite a UTF-8 text file from the sidebar editor. */
+export async function fsWriteText(
+  path: string,
+  content: string,
+  createOnly = false,
+): Promise<{ path: string; bytes: number }> {
+  return json(
+    await fetch("/api/fs/text", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ path, content, createOnly }),
+    }),
+  );
+}
+
 export type { TreeNode };

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { homedir } from "node:os";
 import { join } from "node:path";
-import { deletePath, makeDir, movePath, safeTarget, uploadFile } from "./ops.ts";
+import { deletePath, makeDir, movePath, safeTarget, uploadFile, writeTextFile } from "./ops.ts";
 
 async function withHomeTmp(fn: (dir: string) => Promise<void>) {
   const dir = await mkdtemp(join(homedir(), ".lounge-fs-test-"));
@@ -45,5 +45,21 @@ test("upload rejects traversal-ish names and empty payloads", async () => {
   await withHomeTmp(async (dir) => {
     await assert.rejects(() => uploadFile(dir, "..", "aGk="), /Invalid file name/);
     await assert.rejects(() => uploadFile(dir, "empty.txt", ""), /Empty upload/);
+  });
+});
+
+test("text files can be created, saved, and protected from accidental overwrite", async () => {
+  await withHomeTmp(async (dir) => {
+    const path = join(dir, "notes.md");
+    const created = await writeTextFile(path, "# Hello", { createOnly: true });
+    assert.equal(created.path, path);
+    assert.equal(await readFile(path, "utf8"), "# Hello");
+
+    await assert.rejects(() => writeTextFile(path, "clobber", { createOnly: true }), /already exists/);
+    assert.equal(await readFile(path, "utf8"), "# Hello");
+
+    const saved = await writeTextFile(path, "# Updated");
+    assert.equal(saved.bytes, Buffer.byteLength("# Updated"));
+    assert.equal(await readFile(path, "utf8"), "# Updated");
   });
 });

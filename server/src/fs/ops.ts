@@ -87,3 +87,25 @@ export async function uploadFile(
   await writeFile(full, buf);
   return { path: full, bytes: buf.length };
 }
+
+const MAX_TEXT_BYTES = 2 * 1024 * 1024;
+
+/**
+ * Create or overwrite a UTF-8 text file for the sidebar's Notepad-level
+ * editor. Same home/dot-state confinement as every other shelf mutation.
+ */
+export async function writeTextFile(
+  rawPath: string,
+  content: string,
+  opts: { createOnly?: boolean } = {},
+): Promise<{ path: string; bytes: number }> {
+  const full = safeTarget(rawPath);
+  const bytes = Buffer.byteLength(content, "utf8");
+  if (bytes > MAX_TEXT_BYTES) throw new Error("Text file is too large to save here (2 MB limit).");
+  const st = await stat(full).catch(() => null);
+  if (st?.isDirectory()) throw new Error("That path is a folder.");
+  if (opts.createOnly && st) throw new Error("A file with that name already exists.");
+  await mkdir(dirname(full), { recursive: true });
+  await writeFile(full, content, "utf8");
+  return { path: full, bytes };
+}

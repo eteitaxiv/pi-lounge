@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { FsEntry } from "../api.ts";
-import { fetchDir, fileUrl, fsDelete, fsMkdir, fsMove, fsUpload } from "../api.ts";
+import { fetchDir, fileUrl, fsDelete, fsMkdir, fsMove, fsUpload, fsWriteText } from "../api.ts";
 import { useLounge } from "../store.ts";
 import { fileMention, tildePath } from "../paths.ts";
 import { Markdown } from "./Markdown.tsx";
@@ -11,13 +11,14 @@ import {
   IconDownload,
   IconEdit,
   IconFile,
+  IconFilePlus,
   IconFolder,
   IconHome,
   IconImage,
   IconMore,
   IconPlus,
   IconRefresh,
-  IconTrash,
+  IconSave,
   IconUpload,
   IconX,
 } from "./icons.tsx";
@@ -28,11 +29,25 @@ const parentDir = (p: string) => {
   return parts.length > 1 ? "/" + parts.slice(0, -1).join("/") : "/";
 };
 
+type Preview = { name: string; path: string; kind: "md" | "image" | "text" };
+type Editor = { name: string; path: string; kind: "md" | "text"; original: string; draft: string };
+
 type Dialog =
   | { kind: "mkdir" }
+  | { kind: "newText" }
   | { kind: "rename"; entry: FsEntry }
   | { kind: "move"; entry: FsEntry }
   | { kind: "delete"; entry: FsEntry };
+
+const TEXT_EXTS = new Set([
+  "txt", "md", "markdown", "json", "csv", "log", "yaml", "yml", "toml",
+  "ts", "tsx", "js", "jsx", "py", "sh", "html", "css", "ini", "cfg", "conf",
+]);
+const isMarkdown = (name: string) => ["md", "markdown"].includes(name.split(".").pop()?.toLowerCase() ?? "");
+const isTextName = (name: string) => {
+  const ext = name.split(".").pop()?.toLowerCase() ?? "";
+  return TEXT_EXTS.has(ext) || !name.includes(".");
+};
 
 /**
  * Right sidebar: a mini file manager for the workspace. Browse, preview,
@@ -42,7 +57,9 @@ type Dialog =
 export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path: string) => void }) {
   const [dir, setDir] = useState<string | null>(null);
   const [items, setItems] = useState<FsEntry[]>([]);
-  const [preview, setPreview] = useState<{ name: string; path: string; kind: "md" | "image" | "text" } | null>(null);
+  const [preview, setPreview] = useState<Preview | null>(null);
+  const [editor, setEditor] = useState<Editor | null>(null);
+  const [discardAction, setDiscardAction] = useState<null | (() => void)>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dragOver, setDragOver] = useState<string | null>(null);
@@ -55,7 +72,30 @@ export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path:
   useEffect(() => {
     setDir(root);
     setPreview(null);
+    setEditor(null);
   }, [root]);
+
+  const editorDirty = !!editor && editor.draft !== editor.original;
+
+  const guardDirty = (action: () => void) => {
+    if (editorDirty) setDiscardAction(() => action);
+    else action();
+  };
+
+  const navigate = (target: string) => {
+    guardDirty(() => {
+      setPreview(null);
+      setEditor(null);
+      setDir(target);
+    });
+  };
+
+  const closePreview = () => {
+    guardDirty(() => {
+      setPreview(null);
+      setEditor(null);
+    });
+  };
 
   const load = (target: string) => {
     setError(null);
@@ -91,11 +131,61 @@ export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path:
 
   const openFile = (entry: FsEntry) => {
     const ext = entry.name.split(".").pop()?.toLowerCase() ?? "";
-    if (["md", "markdown"].includes(ext)) setPreview({ ...entry, kind: "md" });
+    if (isMarkdown(entry.name)) setPreview({ ...entry, kind: "md" });
     else if (["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp"].includes(ext)) setPreview({ ...entry, kind: "image" });
-    else if (["txt", "json", "csv", "log", "yaml", "yml", "toml", "ts", "tsx", "js", "py", "sh", "html", "css"].includes(ext))
-      setPreview({ ...entry, kind: "text" });
+    else if (isTextName(entry.name)) setPreview({ ...entry, kind: "text" });
     else setPreview(null);
+  };
+
+  const openEditor = async (entry: FsEntry) => {
+    try {
+      const res = await fetch(fileUrl(entry.path));
+      if (!res.ok) throw new Error("Could not read this file.");
+      const text = await res.text();
+      const kind = isMarkdown(entry.name) ? "md" : "text";
+      setPreview({ name: entry.name, path: entry.path, kind });
+      setEditor({ name: entry.name, path: entry.path, kind, original: text, draft: text });
+    } catch (e: any) {
+      toast(e.message ?? "could not open file");
+    }
+  };
+
+  const saveEditor = async () => {
+    if (!editor) return;
+    setBusy(true);
+    try {
+      await fsWriteText(editor.path, editor.draft);
+      setEditor(null);
+      toast(`Saved ${editor.name}`);
+      refresh();
+    } catch (e: any) {
+      toast(e.message ?? "save failed");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const createTextFile = async (rawName: string) => {
+    const name = rawName.trim();
+    if (!name || name === "." || name === ".." || /[/\\]/.test(name)) {
+      toast("Use a file name without slashes.");
+      return;
+    }
+    if (name.startsWith(".")) {
+      toast("Hidden files are not shown in the shelf.");
+      return;
+    }
+    const path = `${(dir ?? root).replace(/\/$/, "")}/${name}`;
+    try {
+      await fsWriteText(path, "", true);
+      const kind = isMarkdown(name) ? "md" : "text";
+      setDialog(null);
+      setPreview({ name, path, kind });
+      setEditor({ name, path, kind, original: "", draft: "" });
+      refresh();
+    } catch (e: any) {
+      toast(e.message ?? "could not create file");
+    }
   };
 
   const uploadFiles = async (files: File[], targetDir: string) => {
@@ -161,6 +251,7 @@ export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path:
       await fsDelete(entry.path, entry.dir);
       toast(`Deleted ${entry.name}`);
       if (preview?.path === entry.path) setPreview(null);
+      if (editor?.path === entry.path) setEditor(null);
       refresh();
     } catch (e: any) {
       toast(e.message ?? "delete failed");
@@ -172,20 +263,31 @@ export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path:
       {/* toolbar */}
       <div className="flex h-14 shrink-0 items-center gap-1 border-b border-edge px-2">
         <button
-          onClick={() => here && canUp && setDir(parentDir(here))}
+          onClick={() => here && canUp && navigate(parentDir(here))}
           disabled={!canUp}
           className="icon-btn h-8 w-8 disabled:opacity-30"
           title={atHome ? "home — top of the shelf" : "up one folder"}
         >
           <IconChevronLeft size={15} />
         </button>
-        <button onClick={() => setDir(root)} className="icon-btn h-8 w-8" title="workspace root">
+        <button onClick={() => navigate(root)} className="icon-btn h-8 w-8" title="workspace root">
           <IconHome size={15} />
         </button>
         <span className="min-w-0 flex-1 truncate px-1 text-[12px] text-muted" title={dir ?? ""}>
           {dir ? tildePath(dir) : "workspace"}
         </span>
-        <button onClick={() => setDialog({ kind: "mkdir" })} className="icon-btn h-8 w-8" title="new folder">
+        <button
+          onClick={() => guardDirty(() => setDialog({ kind: "newText" }))}
+          className="icon-btn h-8 w-8"
+          title="new text file"
+        >
+          <IconFilePlus size={15} />
+        </button>
+        <button
+          onClick={() => guardDirty(() => setDialog({ kind: "mkdir" }))}
+          className="icon-btn h-8 w-8"
+          title="new folder"
+        >
           <IconPlus size={15} />
         </button>
         <button onClick={() => fileRef.current?.click()} className="icon-btn h-8 w-8" title="upload files">
@@ -210,16 +312,48 @@ export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path:
         <div className="flex h-10 shrink-0 items-center gap-1.5 border-b border-edge bg-surface px-2">
           <span className="min-w-0 flex-1 truncate text-[12px] font-medium text-accent" title={preview.path}>
             {preview.name}
+            {editorDirty && <span className="text-faint"> · edited</span>}
           </span>
-          <button onClick={() => onInsert(preview.path)} className="chip h-[24px] shrink-0 text-[11px]">
-            insert
-          </button>
-          <a href={fileUrl(preview.path, true)} className="icon-btn h-7 w-7" title="download">
-            <IconDownload size={13} />
-          </a>
-          <button onClick={() => setPreview(null)} className="icon-btn h-7 w-7" title="close preview">
-            <IconX size={13} />
-          </button>
+          {editor ? (
+            <>
+              <button
+                onClick={() => void saveEditor()}
+                disabled={!editorDirty || busy}
+                className="chip h-[24px] shrink-0 gap-1 text-[11px] text-accent disabled:opacity-40"
+                title="save (Ctrl/Cmd+S)"
+              >
+                <IconSave size={12} /> save
+              </button>
+              <button
+                onClick={() => guardDirty(() => setEditor(null))}
+                className="icon-btn h-7 w-7"
+                title="discard changes"
+              >
+                <IconX size={13} />
+              </button>
+            </>
+          ) : (
+            <>
+              {preview.kind !== "image" && (
+                <button
+                  onClick={() => void openEditor({ name: preview.name, path: preview.path, dir: false })}
+                  className="icon-btn h-7 w-7"
+                  title="edit file"
+                >
+                  <IconEdit size={13} />
+                </button>
+              )}
+              <button onClick={() => onInsert(preview.path)} className="chip h-[24px] shrink-0 text-[11px]">
+                insert
+              </button>
+              <a href={fileUrl(preview.path, true)} className="icon-btn h-7 w-7" title="download">
+                <IconDownload size={13} />
+              </a>
+              <button onClick={closePreview} className="icon-btn h-7 w-7" title="close preview">
+                <IconX size={13} />
+              </button>
+            </>
+          )}
         </div>
       )}
 
@@ -227,7 +361,9 @@ export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path:
       {busy && <div className="px-3 py-1.5 text-[11px] text-accent">working…</div>}
 
       <div
-        className={`min-h-0 flex-1 overflow-y-auto py-1.5 transition-colors ${dragOver === "__panel__" ? "bg-accent-soft" : ""}`}
+        className={`min-h-0 flex-1 ${editor ? "flex flex-col" : "overflow-y-auto py-1.5"} transition-colors ${
+          dragOver === "__panel__" ? "bg-accent-soft" : ""
+        }`}
         onDragOver={(e) => {
           e.preventDefault();
           setDragOver("__panel__");
@@ -237,13 +373,36 @@ export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path:
         }}
         onDrop={(e) => void onDrop(e, dir ?? root)}
       >
-        {preview?.kind === "image" && (
-          <div className="p-3">
-            <img src={fileUrl(preview.path)} alt={preview.name} className="w-full rounded-xl border border-edge" />
-          </div>
+        {editor ? (
+          <textarea
+            autoFocus
+            value={editor.draft}
+            onChange={(e) => setEditor({ ...editor, draft: e.target.value })}
+            onKeyDown={(e) => {
+              if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "s") {
+                e.preventDefault();
+                void saveEditor();
+              }
+              if (e.key === "Escape") {
+                e.preventDefault();
+                guardDirty(() => setEditor(null));
+              }
+            }}
+            spellCheck={false}
+            className="min-h-0 w-full flex-1 resize-none bg-transparent px-3 py-2.5 font-mono text-[12px] leading-relaxed text-ink outline-none placeholder:text-faint"
+            placeholder="Start typing…"
+          />
+        ) : (
+          <>
+            {preview?.kind === "image" && (
+              <div className="p-3">
+                <img src={fileUrl(preview.path)} alt={preview.name} className="w-full rounded-xl border border-edge" />
+              </div>
+            )}
+            {preview?.kind === "md" && <MdPreview path={preview.path} />}
+            {preview?.kind === "text" && <TextPreview path={preview.path} />}
+          </>
         )}
-        {preview?.kind === "md" && <MdPreview path={preview.path} />}
-        {preview?.kind === "text" && <TextPreview path={preview.path} />}
         {!preview &&
           items.map((entry) => (
             <div
@@ -261,7 +420,7 @@ export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path:
               } : undefined}
               onDragLeave={entry.dir ? () => setDragOver(null) : undefined}
               onDrop={entry.dir ? (e) => { e.stopPropagation(); void onDrop(e, entry.path); } : undefined}
-              onClick={() => (entry.dir ? setDir(entry.path) : openFile(entry))}
+              onClick={() => (entry.dir ? navigate(entry.path) : openFile(entry))}
               onDoubleClick={() => !entry.dir && onInsert(entry.path)}
               className={`group flex h-8 w-full cursor-pointer items-center gap-2.5 px-3 text-left text-[12.5px] transition-colors ${
                 dragOver === entry.path
@@ -300,6 +459,14 @@ export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path:
           x={menu.x}
           y={menu.y}
           onClose={() => setMenu(null)}
+          onEdit={
+            !menu.entry.dir && isTextName(menu.entry.name)
+              ? () => {
+                  void openEditor(menu.entry);
+                  setMenu(null);
+                }
+              : undefined
+          }
           onInsert={() => {
             onInsert(menu.entry.path);
             setMenu(null);
@@ -319,6 +486,16 @@ export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path:
         />
       )}
 
+      {dialog?.kind === "newText" && (
+        <PromptDialog
+          title="New text file"
+          label="File name"
+          placeholder="notes.md"
+          confirmLabel="Create"
+          onClose={() => setDialog(null)}
+          onSubmit={(name) => void createTextFile(name)}
+        />
+      )}
       {dialog?.kind === "mkdir" && (
         <PromptDialog
           title="New folder"
@@ -388,6 +565,20 @@ export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path:
           }}
         />
       )}
+      {discardAction && (
+        <ConfirmDialog
+          title="Discard unsaved changes?"
+          body="This file has edits that have not been saved."
+          confirmLabel="Discard"
+          onClose={() => setDiscardAction(null)}
+          onConfirm={() => {
+            const action = discardAction;
+            setDiscardAction(null);
+            setEditor(null);
+            action();
+          }}
+        />
+      )}
     </div>
   );
 }
@@ -397,6 +588,7 @@ function FileRowMenu({
   x,
   y,
   onClose,
+  onEdit,
   onInsert,
   onRename,
   onMove,
@@ -406,6 +598,7 @@ function FileRowMenu({
   x: number;
   y: number;
   onClose: () => void;
+  onEdit?: () => void;
   onInsert: () => void;
   onRename: () => void;
   onMove: () => void;
@@ -433,6 +626,7 @@ function FileRowMenu({
       style={{ left: pos.x, top: pos.y }}
       className="pop-in fixed z-[110] w-48 rounded-2xl border border-edge bg-elevated p-1.5 shadow-lift"
     >
+      {onEdit && <MenuItem onClick={onEdit}>Edit</MenuItem>}
       <MenuItem onClick={onInsert}>Insert path</MenuItem>
       {!entry.dir && (
         <MenuItem onClick={() => {
