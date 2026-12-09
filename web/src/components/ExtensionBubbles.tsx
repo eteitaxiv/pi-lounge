@@ -4,6 +4,7 @@ import { wsSend } from "../ws.ts";
 import { useLounge } from "../store.ts";
 import { IconCheck, IconSparkles } from "./icons.tsx";
 import { parseRequest, type ParsedOption, type ParsedRequest } from "./extensionParse.ts";
+import { AskPanel } from "./AskPanel.tsx";
 
 /**
  * Extension dialogs (ask_user_question etc.) as a non-blocking side panel.
@@ -32,6 +33,11 @@ function ExtensionCard({ chatId, request }: { chatId: string; request: Extension
     useLounge.getState().resolveExtensionUi(chatId, request.id);
     wsSend({ t: "ui_response", chatId, id: request.id, response });
   };
+
+  // pi-ete-ask's native envelope: one panel for the whole questionnaire.
+  if (request.method === "ask" && request.ask) {
+    return <AskPanel request={request} onRespond={respond} />;
+  }
 
   return (
     <div className="msg-enter flex max-h-[min(72vh,640px)] flex-col overflow-hidden rounded-2xl border border-accent/35 bg-elevated shadow-lift">

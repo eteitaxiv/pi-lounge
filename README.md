@@ -298,6 +298,18 @@ the active chat's on/off/inherit override. Both chat menus have a
 historical session it resumes the session first. Lounge no longer derives
 its own titles.
 
+### Native questions and tasks
+
+[pi-ete-ask](https://github.com/eteitaxiv/pi-extensions/tree/main/packages/pi-ete-ask)
+and [pi-ete-todo](https://github.com/eteitaxiv/pi-extensions/tree/main/packages/pi-ete-todo)
+are first-party extensions designed together with Lounge. `ask_user_question`
+arrives as one structured envelope, so the whole questionnaire renders in a
+single non-blocking panel — numbered options, previews, real multi-select
+checkboxes, a "Type something." field per question, and one Submit/Decline.
+`todo` keeps its task list in the session file and shows open items in a live
+widget above the composer. Both tools keep the names and parameter shapes of
+the third-party tools they replace.
+
 ### The Lounge companion extension — rendering guide + `/lounge`
 
 Ships inside Lounge (`server/src/extensions/lounge-guide.ts`) and loads into

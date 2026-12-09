@@ -17,12 +17,12 @@ const TOOL_LABELS: Array<[RegExp, string, string]> = [
   [/^kitesurf_/, "🌐", "Browser"],
   [/^email_/, "✉️", "Email"],
   [/^schedule_/, "⏰", "Scheduler"],
-  [/^todo/, "✅", "Tasks"],
+  [/^todo/, "✅", "Todos updated"],
   [/^read$/, "📖", "Read file"],
   [/^write$/, "✍️", "Write file"],
   [/^edit$/, "✏️", "Edit file"],
   [/^bash/, "⚡", "Shell"],
-  [/^ask_user_question/, "🙋", "Asked you"],
+  [/^ask_user_question/, "❓", "Asked you"],
   [/^codemode/, "🧰", "Tools"],
 ];
 

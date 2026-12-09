@@ -17,6 +17,7 @@ import type {
   UiImage,
 } from "../shared/protocol.ts";
 import { parseScopedModels, type ModelLike } from "../shared/models.ts";
+import { parseAskEnvelope } from "../shared/ask-envelope.ts";
 
 const BRIDGE_EXTENSION = fileURLToPath(new URL("../extensions/lounge-bridge.ts", import.meta.url));
 const GUIDE_EXTENSION = fileURLToPath(new URL("../extensions/lounge-guide.ts", import.meta.url));
@@ -616,6 +617,18 @@ export class ChatManager {
 
     if (record.type === "extension_ui_request") {
       const method = record.method as string;
+      // pi-ete-ask packs a whole questionnaire into one select title. Turn it
+      // into a structured request so the client renders one panel, not a
+      // sequence of folded dialogs.
+      if (method === "select") {
+        const ask = parseAskEnvelope(record.title);
+        if (ask) {
+          const structured: ExtensionUiRequest = { ...record, method: "ask", ask };
+          c.extensionUi.push(structured);
+          this.emitExtensionUi(chatId, structured);
+          return;
+        }
+      }
       if (["select", "confirm", "input", "editor"].includes(method)) {
         c.extensionUi.push(record);
         this.emitExtensionUi(chatId, record);
@@ -628,8 +641,19 @@ export class ChatManager {
         const text = String(record.message ?? "");
         if (text) this.emitUpdate(chatId, c.view.appendNotice(text));
       } else if (method === "setWidget") {
-        const text = (record.widgetLines ?? []).join("\n");
-        if (text) this.emitUpdate(chatId, c.view.appendNotice(text));
+        // Live widget lines (e.g. pi-ete-todo) belong above the composer,
+        // not in the transcript. An omitted/empty line array clears the key.
+        const key = String(record.widgetKey ?? "");
+        if (key) {
+          const widgets = { ...c.view.meta.widgets };
+          const lines = Array.isArray(record.widgetLines)
+            ? record.widgetLines.map((line: unknown) => String(line))
+            : [];
+          if (lines.length > 0) widgets[key] = lines;
+          else delete widgets[key];
+          c.view.meta.widgets = widgets;
+          this.emitUpdate(chatId, { patch: { widgets } });
+        }
       }
       // setTitle / set_editor_text: not meaningful for a chat surface.
       return;

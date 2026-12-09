@@ -396,6 +396,28 @@ export default function App() {
             <ScrollArea scrollKey={scrollKey} readingChatId={view.chatId}>
               <MessageList view={view} chatId={view.chatId} />
             </ScrollArea>
+            {Object.keys(view.widgets ?? {}).length > 0 && (
+              <div className="px-3 pb-1 sm:px-4">
+                <div className="mx-auto max-w-3xl space-y-1.5 rounded-xl border border-edge bg-surface/80 px-3 py-2 shadow-soft">
+                  {Object.entries(view.widgets).map(([key, lines]) => (
+                    <div key={key} className="space-y-0.5">
+                      {lines.map((line, i) => (
+                        <div
+                          key={i}
+                          className={
+                            i === 0
+                              ? "text-[11px] font-semibold uppercase tracking-[0.07em] text-accent"
+                              : "font-mono text-[11.5px] leading-relaxed text-muted"
+                          }
+                        >
+                          {line}
+                        </div>
+                      ))}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
             {view.extensionUi.length > 0 && (
               <div className="pointer-events-none fixed inset-x-3 bottom-3 z-[90] sm:inset-x-auto sm:bottom-4 sm:right-4 sm:w-[440px]">
                 <div className="pointer-events-auto">

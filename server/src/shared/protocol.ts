@@ -60,6 +60,8 @@ export interface ChatMeta {
   toolRunning: { name: string; args: any } | null;
   /** Transient extension status line (setStatus) — not transcript. */
   status: string | null;
+  /** Live extension widget lines (setWidget), keyed by widget key. */
+  widgets: Record<string, string[]>;
   model: { id: string; name: string; provider: string } | null;
   thinkingLevel: string | null;
   steeringMode: string | null;
@@ -80,6 +82,32 @@ export interface ChatView extends ChatMeta {
   extensionUi: ExtensionUiRequest[];
 }
 
+export interface AskOption {
+  label: string;
+  description: string;
+  preview?: string;
+}
+
+export interface AskQuestion {
+  header: string;
+  question: string;
+  options: AskOption[];
+  multiSelect?: boolean;
+}
+
+export interface AskQuestionnaire {
+  questions: AskQuestion[];
+}
+
+export interface AskAnswer {
+  questionIndex: number;
+  question: string;
+  kind: "option" | "custom" | "multi";
+  answer: string | null;
+  selected?: string[];
+  preview?: string;
+}
+
 export interface ExtensionUiRequest {
   id: string;
   method: string;
@@ -89,6 +117,8 @@ export interface ExtensionUiRequest {
   placeholder?: string;
   prefill?: string;
   notifyType?: string;
+  /** Structured pi-ete-ask questionnaire (method "ask"). */
+  ask?: AskQuestionnaire;
   [key: string]: any;
 }
 

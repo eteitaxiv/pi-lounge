@@ -40,6 +40,7 @@ export class ChatViewAssembler {
     queue: { steering: 0, followUp: 0 },
     toolRunning: null,
     status: null,
+    widgets: {},
     model: null,
     thinkingLevel: null,
     steeringMode: null,
