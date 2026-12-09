@@ -580,3 +580,547 @@ input:focus-visible,
 textarea:focus-visible {
   outline: none;
 }
+/* ---------- OpenUI cards (```openui) ---------- */
+.prose-lounge .oui-root {
+  margin: 1.1em 0;
+  display: grid;
+  gap: 12px;
+}
+.prose-lounge .oui-card {
+  border: 1px solid var(--color-edge);
+  background: var(--color-surface);
+  border-radius: 16px;
+  overflow: hidden;
+  box-shadow: var(--shadow-soft);
+}
+.prose-lounge .oui-card-head {
+  padding: 14px 16px 0;
+}
+.prose-lounge .oui-card-title {
+  font-weight: 640;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  color: var(--color-ink);
+}
+.prose-lounge .oui-card-subtitle {
+  color: var(--color-muted);
+  font-size: 12.5px;
+  margin-top: 2px;
+}
+.prose-lounge .oui-card-body {
+  padding: 12px 16px 16px;
+  display: grid;
+  gap: 12px;
+}
+.prose-lounge .oui-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 0 16px 16px;
+}
+.prose-lounge .oui-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: stretch;
+}
+.prose-lounge .oui-row > * {
+  flex: 1 1 160px;
+  min-width: 0;
+}
+.prose-lounge .oui-column {
+  display: grid;
+  gap: 12px;
+}
+.prose-lounge .oui-text {
+  font-size: 14px;
+  line-height: 1.65;
+}
+.prose-lounge .oui-text .prose-lounge {
+  max-width: none;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.prose-lounge .oui-muted {
+  color: var(--color-muted);
+}
+.prose-lounge .oui-faint {
+  color: var(--color-faint);
+}
+.prose-lounge .oui-accent {
+  color: var(--color-accent);
+}
+.prose-lounge .oui-heading {
+  font-weight: 640;
+  letter-spacing: -0.01em;
+  margin: 0;
+  color: var(--color-ink);
+}
+.prose-lounge h2.oui-heading {
+  font-size: 17px;
+}
+.prose-lounge h3.oui-heading {
+  font-size: 15px;
+}
+.prose-lounge h4.oui-heading {
+  font-size: 13.5px;
+}
+.prose-lounge .oui-stat {
+  border: 1px solid var(--color-edge);
+  background: var(--color-surface2);
+  border-radius: 12px;
+  padding: 12px 14px;
+}
+.prose-lounge .oui-stat-value {
+  font-size: 22px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--color-ink);
+}
+.prose-lounge .oui-stat-label {
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--color-faint);
+  margin-top: 2px;
+}
+.prose-lounge .oui-stat-hint {
+  font-size: 12px;
+  color: var(--color-muted);
+  margin-top: 4px;
+}
+.prose-lounge .oui-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  border-radius: 99px;
+  padding: 2px 9px;
+  font-size: 11px;
+  font-weight: 600;
+  border: 1px solid var(--color-edge);
+}
+.prose-lounge .oui-badge-accent {
+  color: var(--color-accent);
+  border-color: color-mix(in srgb, var(--color-accent) 35%, transparent);
+  background: var(--color-accent-soft);
+}
+.prose-lounge .oui-badge-success {
+  color: var(--color-sage);
+  border-color: color-mix(in srgb, var(--color-sage) 35%, transparent);
+  background: color-mix(in srgb, var(--color-sage) 10%, transparent);
+}
+.prose-lounge .oui-badge-error {
+  color: var(--color-rose);
+  border-color: color-mix(in srgb, var(--color-rose) 35%, transparent);
+  background: color-mix(in srgb, var(--color-rose) 10%, transparent);
+}
+.prose-lounge .oui-badge-muted {
+  color: var(--color-muted);
+  background: var(--color-surface2);
+}
+.prose-lounge .oui-progress {
+  display: grid;
+  gap: 6px;
+}
+.prose-lounge .oui-progress-label {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.prose-lounge .oui-progress-track {
+  height: 7px;
+  border-radius: 99px;
+  background: var(--color-surface3);
+  overflow: hidden;
+}
+.prose-lounge .oui-progress-fill {
+  height: 100%;
+  background: var(--color-accent);
+  border-radius: 99px;
+}
+.prose-lounge .oui-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--color-edge);
+  border-radius: 12px;
+}
+.prose-lounge .oui-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+  display: table;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+}
+.prose-lounge .oui-table th,
+.prose-lounge .oui-table td {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--color-edge);
+  text-align: left;
+}
+.prose-lounge .oui-table th {
+  background: var(--color-surface2);
+  font-size: 10.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--color-muted);
+}
+.prose-lounge .oui-table tr:last-child td {
+  border-bottom: none;
+}
+.prose-lounge .oui-list {
+  margin: 0;
+  padding-left: 1.3em;
+  font-size: 14px;
+  line-height: 1.65;
+}
+.prose-lounge .oui-list li {
+  margin: 0.2em 0;
+}
+.prose-lounge .oui-divider {
+  border: none;
+  border-top: 1px solid var(--color-edge);
+  margin: 2px 0;
+}
+.prose-lounge .oui-image {
+  max-width: 100%;
+  border-radius: 12px;
+  border: 1px solid var(--color-edge);
+  margin: 0;
+}
+.prose-lounge .oui-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.prose-lounge a.oui-btn,
+.prose-lounge .oui-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border-radius: 10px;
+  padding: 7px 13px;
+  font-size: 12.5px;
+  font-weight: 600;
+  font-family: var(--font-sans);
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-decoration: none;
+  transition: background 0.15s ease, border-color 0.15s ease, filter 0.15s ease;
+}
+.prose-lounge a.oui-btn-primary,
+.prose-lounge .oui-btn-primary {
+  background: var(--color-accent);
+  color: var(--color-accent-ink);
+}
+.prose-lounge a.oui-btn-primary:hover,
+.prose-lounge .oui-btn-primary:hover {
+  filter: brightness(1.07);
+  text-decoration: none;
+}
+.prose-lounge a.oui-btn-quiet,
+.prose-lounge .oui-btn-quiet {
+  background: var(--color-surface2);
+  border-color: var(--color-edge);
+  color: var(--color-ink);
+}
+.prose-lounge a.oui-btn-quiet:hover,
+.prose-lounge .oui-btn-quiet:hover {
+  border-color: var(--color-edge-strong);
+  background: var(--color-surface3);
+  text-decoration: none;
+}
+.prose-lounge .oui-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.prose-lounge .oui-form {
+  display: grid;
+  gap: 10px;
+}
+.prose-lounge .oui-field {
+  display: grid;
+  gap: 4px;
+}
+.prose-lounge .oui-field-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--color-faint);
+}
+.prose-lounge .oui-input {
+  width: 100%;
+  border: 1px solid var(--color-edge);
+  background: var(--color-surface2);
+  color: var(--color-ink);
+  border-radius: 9px;
+  padding: 7px 10px;
+  font-size: 13px;
+  font-family: var(--font-sans);
+  outline: none;
+}
+.prose-lounge .oui-input:focus {
+  border-color: var(--color-accent);
+}
+.prose-lounge .oui-input:disabled {
+  opacity: 0.6;
+}
+.prose-lounge textarea.oui-input {
+  resize: vertical;
+}
+.prose-lounge .oui-tabs {
+  border: 1px solid var(--color-edge);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.prose-lounge .oui-tablist {
+  display: flex;
+  gap: 2px;
+  padding: 4px;
+  background: var(--color-surface2);
+  border-bottom: 1px solid var(--color-edge);
+  overflow-x: auto;
+}
+.prose-lounge .oui-tab {
+  padding: 5px 11px;
+  border-radius: 8px;
+  font-size: 12px;
+  color: var(--color-muted);
+  white-space: nowrap;
+}
+.prose-lounge .oui-tab-active {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  box-shadow: var(--shadow-soft);
+}
+.prose-lounge .oui-tabbody {
+  padding: 12px;
+  display: grid;
+  gap: 10px;
+}
+.prose-lounge .oui-accordion {
+  display: grid;
+  gap: 6px;
+}
+.prose-lounge .oui-details {
+  border: 1px solid var(--color-edge);
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+.prose-lounge .oui-details summary {
+  cursor: pointer;
+  padding: 8px 12px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.prose-lounge .oui-details-body {
+  padding: 0 12px 12px;
+  display: grid;
+  gap: 10px;
+}
+.prose-lounge .oui-building {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 1.1em 0;
+  padding: 10px 14px;
+  border: 1px solid var(--color-edge);
+  border-radius: 12px;
+  color: var(--color-muted);
+  font-size: 12.5px;
+}
+.prose-lounge .oui-error {
+  margin: 1.1em 0;
+  border: 1px solid color-mix(in srgb, var(--color-rose) 35%, transparent);
+  background: color-mix(in srgb, var(--color-rose) 6%, transparent);
+  color: var(--color-rose);
+  border-radius: 12px;
+  padding: 10px 14px;
+  font-size: 12.5px;
+}
+.prose-lounge .oui-error pre {
+  margin: 8px 0 0;
+  max-height: 180px;
+  overflow: auto;
+  font-size: 11px;
+  color: var(--color-muted);
+  white-space: pre-wrap;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+/* ---------- citations & sources (```sources, [[n]]) ---------- */
+.prose-lounge a.cite-chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 17px;
+  height: 17px;
+  padding: 0 4px;
+  margin: 0 1px;
+  border-radius: 6px;
+  background: var(--color-accent-soft);
+  border: 1px solid color-mix(in srgb, var(--color-accent) 30%, transparent);
+  color: var(--color-accent);
+  font-size: 10.5px;
+  font-weight: 700;
+  text-decoration: none;
+  vertical-align: super;
+  line-height: 1;
+  cursor: pointer;
+}
+.prose-lounge a.cite-chip:hover {
+  background: color-mix(in srgb, var(--color-accent) 22%, transparent);
+  text-decoration: none;
+}
+.prose-lounge .sources {
+  margin: 1.1em 0;
+  border: 1px solid var(--color-edge);
+  border-radius: 14px;
+  background: var(--color-surface);
+  overflow: hidden;
+}
+.prose-lounge .sources-title {
+  padding: 9px 14px;
+  font-size: 10.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--color-faint);
+  border-bottom: 1px solid var(--color-edge);
+  background: var(--color-surface2);
+}
+.prose-lounge .sources-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.prose-lounge .source-card {
+  display: flex;
+  gap: 10px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--color-edge);
+  margin: 0;
+}
+.prose-lounge .source-card:last-child {
+  border-bottom: none;
+}
+.prose-lounge .source-num {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 19px;
+  height: 19px;
+  margin-top: 1px;
+  border-radius: 6px;
+  background: var(--color-accent-soft);
+  color: var(--color-accent);
+  font-size: 10.5px;
+  font-weight: 700;
+}
+.prose-lounge .source-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+}
+.prose-lounge .source-link {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink);
+  text-decoration: none;
+}
+.prose-lounge a.source-link:hover {
+  color: var(--color-accent);
+  text-decoration: underline;
+}
+.prose-lounge .source-domain {
+  font-size: 11px;
+  color: var(--color-faint);
+}
+.prose-lounge .source-snippet {
+  margin: 3px 0 0;
+  font-size: 12px;
+  line-height: 1.55;
+  color: var(--color-muted);
+}
+.prose-lounge .sources-error {
+  margin: 1.1em 0;
+  border: 1px solid var(--color-edge);
+  border-radius: 12px;
+  padding: 10px 14px;
+  color: var(--color-muted);
+  font-size: 12.5px;
+}
+.prose-lounge .sources-error pre {
+  margin: 8px 0 0;
+  max-height: 160px;
+  overflow: auto;
+  font-size: 11px;
+  white-space: pre-wrap;
+  background: transparent;
+  border: none;
+  padding: 0;
+}
+
+/* ---------- sandboxed HTML preview (```html) ---------- */
+.prose-lounge .htmlblock-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.prose-lounge .htmlblock-tab {
+  padding: 2px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  color: var(--color-faint);
+}
+.prose-lounge .htmlblock-tab-active {
+  background: var(--color-surface3);
+  color: var(--color-ink);
+}
+.prose-lounge .htmlblock-frame {
+  display: block;
+  width: 100%;
+  height: 360px;
+  min-height: 120px;
+  border: 1px solid var(--color-edge);
+  border-top: none;
+  border-radius: 0 0 12px 12px;
+  background: #fff;
+  resize: vertical;
+  overflow: auto;
+}
+.prose-lounge .htmlblock pre {
+  border-radius: 0 0 12px 12px;
+}
+
+/* ---------- mermaid ---------- */
+.prose-lounge .mermaid-body {
+  border: 1px solid var(--color-edge);
+  border-top: none;
+  border-radius: 0 0 12px 12px;
+  background: var(--color-codebg);
+  padding: 14px;
+  overflow-x: auto;
+}
+.prose-lounge .mermaid-svg {
+  display: flex;
+  justify-content: center;
+}
+.prose-lounge .mermaid-svg svg {
+  max-width: 100%;
+  height: auto;
+}
+.prose-lounge .mermaid-loading {
+  padding: 10px 2px;
+  color: var(--color-faint);
+  font-size: 12.5px;
+}

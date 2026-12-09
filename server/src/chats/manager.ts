@@ -19,7 +19,17 @@ import type {
 import { parseScopedModels, type ModelLike } from "../shared/models.ts";
 
 const BRIDGE_EXTENSION = fileURLToPath(new URL("../extensions/lounge-bridge.ts", import.meta.url));
+const GUIDE_EXTENSION = fileURLToPath(new URL("../extensions/lounge-guide.ts", import.meta.url));
 const EDITOR_SCRIPT = fileURLToPath(new URL("../extensions/lounge-editor.cjs", import.meta.url));
+
+/** Where /lounge should point: explicit public URL, else the bind address. */
+function publicLoungeUrl(): string {
+  if (process.env.LOUNGE_PUBLIC_URL) return process.env.LOUNGE_PUBLIC_URL.replace(/\/$/, "");
+  const host = process.env.LOUNGE_HOST && process.env.LOUNGE_HOST !== "0.0.0.0"
+    ? process.env.LOUNGE_HOST
+    : "127.0.0.1";
+  return `http://${host}:${process.env.LOUNGE_PORT ?? 3000}`;
+}
 
 export interface ChatEvents {
   /** Broadcast an update to every attached client. */
@@ -154,7 +164,7 @@ export class ChatManager {
     const bridgeDir = mkdtempSync(join(tmpdir(), "lounge-bridge-"));
     const child = new PiChild(
       this.piBin,
-      ["--extension", BRIDGE_EXTENSION],
+      ["--extension", BRIDGE_EXTENSION, "--extension", GUIDE_EXTENSION],
       cwd,
       {
         onRecord: (record) => this.handleRecord(chatId, record),
@@ -181,7 +191,15 @@ export class ChatManager {
           if (c && /error|fatal/i.test(line)) c.view.meta.error = line.slice(0, 300);
         },
       },
-      { LOUNGE_BRIDGE_DIR: bridgeDir, VISUAL: EDITOR_SCRIPT, EDITOR: EDITOR_SCRIPT },
+      {
+        LOUNGE_BRIDGE_DIR: bridgeDir,
+        VISUAL: EDITOR_SCRIPT,
+        EDITOR: EDITOR_SCRIPT,
+        // The guide extension injects its rendering section only for Lounge
+        // children; PI_LOUNGE=1 is the explicit "you are in Pi Lounge" signal.
+        PI_LOUNGE: "1",
+        LOUNGE_PUBLIC_URL: publicLoungeUrl(),
+      },
     );
 
     const chat: LiveChat = {

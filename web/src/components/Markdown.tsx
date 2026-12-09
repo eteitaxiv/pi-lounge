@@ -1,19 +1,35 @@
-import { isValidElement, memo, useEffect, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import { isValidElement, memo, useEffect, useMemo, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import remarkBreaks from "remark-breaks";
 import rehypeKatex from "rehype-katex";
 import rehypeHighlight from "rehype-highlight";
+import rehypeRaw from "rehype-raw";
+import rehypeSanitize, { defaultSchema } from "rehype-sanitize";
+import DOMPurify from "dompurify";
 import { useLounge } from "../store.ts";
+import { imageSrc } from "../paths.ts";
 import { IconCheck, IconCopy } from "./icons.tsx";
+import { remarkCitations } from "./remark-citations.ts";
+import { OpenUI } from "./OpenUI.tsx";
+import { Sources } from "./Sources.tsx";
 
-/** Rewrite local filesystem paths in markdown images to our raw file API. */
-function imgSrc(src: string): string {
-  if (/^(https?:|data:|blob:)/.test(src)) return src;
-  if (src.startsWith("~/")) src = src.slice(2);
-  return `/api/fs?path=${encodeURIComponent(src)}`;
-}
+/**
+ * Raw HTML in markdown is parsed, then sanitized with GitHub's allow-list
+ * (no scripts, event handlers, iframes, or javascript: URLs). Fenced ```html
+ * blocks get a second, stronger treatment: a sandboxed iframe with its own
+ * CSP, so model-written pages can be previewed without touching the app.
+ */
+const sanitizeSchema = {
+  ...defaultSchema,
+  attributes: {
+    ...defaultSchema.attributes,
+    "*": [...(defaultSchema.attributes?.["*"] ?? []), "className"],
+    code: [...(defaultSchema.attributes?.code ?? []), "className"],
+    span: [...(defaultSchema.attributes?.span ?? []), "className"],
+  },
+};
 
 const mermaidPromises: Record<string, Promise<any>> = {};
 let mermaidCounter = 0;
@@ -30,6 +46,7 @@ function Mermaid({ chart }: { chart: string }) {
           mermaidPromises[theme] = import("mermaid").then((m) => {
             m.default.initialize({
               startOnLoad: false,
+              securityLevel: "strict",
               theme: theme === "light" ? "neutral" : "dark",
               themeVariables:
                 theme === "light"
@@ -55,7 +72,10 @@ function Mermaid({ chart }: { chart: string }) {
         }
         const mermaid = await mermaidPromises[theme];
         const { svg } = await mermaid.render(`lounge-mmd-${++mermaidCounter}`, chart);
-        if (!cancelled) setSvg(svg);
+        if (!cancelled) {
+          setSvg(svg);
+          setError(null);
+        }
       } catch (e: any) {
         if (!cancelled) setError(String(e?.message ?? e));
       }
@@ -72,9 +92,23 @@ function Mermaid({ chart }: { chart: string }) {
     );
   }
   return svg ? (
-    <div className="my-4 overflow-x-auto" dangerouslySetInnerHTML={{ __html: svg }} />
+    <div className="mermaid-svg" dangerouslySetInnerHTML={{ __html: svg }} />
   ) : (
-    <div className="my-4 rounded-xl border border-edge bg-surface px-4 py-3 text-[13px] text-muted">rendering diagram…</div>
+    <div className="mermaid-loading">rendering diagram…</div>
+  );
+}
+
+function MermaidBlock({ chart, streaming }: { chart: string; streaming: boolean }) {
+  return (
+    <div className="codeblock">
+      <div className="codeblock-bar">
+        <span>mermaid</span>
+        <CopyButton text={chart} />
+      </div>
+      <div className="mermaid-body">
+        {streaming ? <div className="mermaid-loading">drawing diagram…</div> : <Mermaid chart={chart} />}
+      </div>
+    </div>
   );
 }
 
@@ -109,73 +143,206 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
+const HTML_CSP =
+  "default-src 'none'; img-src data: https: http:; style-src 'unsafe-inline'; font-src data:;";
+
+/**
+ * Sanitize a model-written HTML document for the preview iframe. The iframe
+ * itself is sandboxed without allow-scripts/allow-same-origin/allow-forms,
+ * so this is defense in depth: DOMPurify removes active content, the CSP
+ * blocks any network except images, and the sandbox blocks the rest.
+ */
+function sandboxedDocument(raw: string): string {
+  const clean = DOMPurify.sanitize(raw, {
+    WHOLE_DOCUMENT: true,
+    ADD_TAGS: ["style"],
+    FORBID_TAGS: ["script", "iframe", "object", "embed", "base", "link", "meta"],
+  });
+  const head = `<meta http-equiv="Content-Security-Policy" content="${HTML_CSP}"><style>html{color-scheme:dark light}body{font:14px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif;padding:16px;margin:0}img{max-width:100%;height:auto}table{border-collapse:collapse}td,th{border:1px solid #8884;padding:4px 8px}pre{white-space:pre-wrap}</style>`;
+  if (/<head[\s>]/i.test(clean)) return clean.replace(/<head([^>]*)>/i, `<head$1>${head}`);
+  if (/<html[\s>]/i.test(clean)) return clean.replace(/<html([^>]*)>/i, `<html$1><head>${head}</head>`);
+  return `<!doctype html><html><head><meta charset="utf-8">${head}</head><body>${clean}</body></html>`;
+}
+
+function HtmlBlock({
+  code,
+  codeChild,
+  streaming,
+}: {
+  code: string;
+  codeChild: ReactNode;
+  streaming: boolean;
+}) {
+  const [view, setView] = useState<"preview" | "code">("preview");
+  const srcDoc = useMemo(() => sandboxedDocument(code), [code]);
+  return (
+    <div className="codeblock htmlblock">
+      <div className="codeblock-bar">
+        <span>html</span>
+        <span className="htmlblock-controls">
+          {!streaming && (
+            <>
+              <button
+                className={`htmlblock-tab ${view === "preview" ? "htmlblock-tab-active" : ""}`}
+                onClick={() => setView("preview")}
+              >
+                preview
+              </button>
+              <button
+                className={`htmlblock-tab ${view === "code" ? "htmlblock-tab-active" : ""}`}
+                onClick={() => setView("code")}
+              >
+                code
+              </button>
+            </>
+          )}
+          <CopyButton text={code} />
+        </span>
+      </div>
+      {!streaming && view === "preview" ? (
+        <iframe
+          className="htmlblock-frame"
+          sandbox=""
+          srcDoc={srcDoc}
+          title="Sandboxed HTML preview"
+          loading="lazy"
+          referrerPolicy="no-referrer"
+        />
+      ) : (
+        <pre>{codeChild}</pre>
+      )}
+    </div>
+  );
+}
+
 type CodeProps = ComponentPropsWithoutRef<"code"> & { node?: any };
 
-const components = {
-  pre({ children, ...rest }: any) {
-    const child = Array.isArray(children) ? children[0] : children;
-    const className: string = child?.props?.className ?? "";
-    const lang = /language-(\w+)/.exec(className)?.[1];
-    // rehype-highlight turns the code into nested <span> elements; String()
-    // on that tree is where the old "[object Object]" copies came from.
-    const text = nodeText(child?.props?.children).replace(/\n$/, "");
-    if (lang === "mermaid") return <Mermaid chart={text} />;
-    return (
-      <div className="codeblock">
-        <div className="codeblock-bar">
-          <span>{lang ?? "text"}</span>
-          <CopyButton text={text} />
-        </div>
-        <pre {...rest}>{children}</pre>
-      </div>
-    );
-  },
-  code({ className, children, ...rest }: CodeProps) {
-    return (
-      <code className={className} {...rest}>
-        {children}
-      </code>
-    );
-  },
-  img({ src, alt, ...rest }: any) {
-    if (!src) return null;
-    return <img src={imgSrc(String(src))} alt={alt ?? ""} loading="lazy" {...rest} />;
-  },
-  a({ href, children, ...rest }: any) {
-    const h = String(href ?? "");
-    // Footnote refs/backrefs are in-document fragments. Opening them in a new
-    // tab (the default for real links) lands on a blank page — scroll instead.
-    if (h.startsWith("#")) {
+interface MarkdownOptions {
+  streaming: boolean;
+  onPrompt?: (text: string) => void;
+}
+
+function buildComponents({ streaming, onPrompt }: MarkdownOptions) {
+  return {
+    pre({ children, node: _node, ...rest }: any) {
+      const child = Array.isArray(children) ? children[0] : children;
+      const className: string = child?.props?.className ?? "";
+      const lang = /language-(\w+)/.exec(className)?.[1];
+      // rehype-highlight turns the code into nested <span> elements;
+      // String() on that tree is where the old "[object Object]" copies came from.
+      const text = nodeText(child?.props?.children).replace(/\n$/, "");
+      if (lang === "mermaid") return <MermaidBlock chart={text} streaming={streaming} />;
+      if (lang === "html") return <HtmlBlock code={text} codeChild={children} streaming={streaming} />;
+      if (lang === "openui" || lang === "widget" || lang === "card") {
+        return (
+          <OpenUI
+            raw={text}
+            streaming={streaming}
+            onPrompt={onPrompt}
+            renderText={(value) => <Markdown text={value} />}
+          />
+        );
+      }
+      if (lang === "sources") return <Sources raw={text} />;
       return (
-        <a
-          href={h}
-          onClick={(e) => {
-            e.preventDefault();
-            const id = decodeURIComponent(h.slice(1));
-            const root = (e.currentTarget as HTMLElement).closest(".prose-lounge") ?? document;
-            const target = root.querySelector(`[id="${CSS.escape(id)}"]`);
-            target?.scrollIntoView({ behavior: "smooth", block: "center" });
-          }}
-          {...rest}
-        >
+        <div className="codeblock">
+          <div className="codeblock-bar">
+            <span>{lang ?? "text"}</span>
+            <CopyButton text={text} />
+          </div>
+          <pre {...rest}>{children}</pre>
+        </div>
+      );
+    },
+    code({ className, children, node: _node, ...rest }: CodeProps) {
+      return (
+        <code className={className} {...rest}>
+          {children}
+        </code>
+      );
+    },
+    img({ src, alt, node: _node, ...rest }: any) {
+      if (!src) return null;
+      return <img src={imageSrc(String(src))} alt={alt ?? ""} loading="lazy" {...rest} />;
+    },
+    a({ href, children, node: _node, ...rest }: any) {
+      const h = String(href ?? "");
+      const cite = /^#cite-(\d+)$/.exec(h);
+      if (cite) {
+        return (
+          <a
+            href={h}
+            className="cite-chip"
+            title={`Jump to source ${cite[1]}`}
+            onClick={(e) => {
+              e.preventDefault();
+              const root = (e.currentTarget as HTMLElement).closest(".prose-lounge") ?? document;
+              const target = root.querySelector(`[data-source="${cite[1]}"]`);
+              target?.scrollIntoView({ behavior: "smooth", block: "center" });
+            }}
+            {...rest}
+          >
+            {children}
+          </a>
+        );
+      }
+      // Footnote refs/backrefs are in-document fragments. Opening them in a new
+      // tab (the default for real links) lands on a blank page — scroll instead.
+      if (h.startsWith("#")) {
+        return (
+          <a
+            href={h}
+            onClick={(e) => {
+              e.preventDefault();
+              const id = decodeURIComponent(h.slice(1));
+              const root = (e.currentTarget as HTMLElement).closest(".prose-lounge") ?? document;
+              const target = root.querySelector(`[id="${CSS.escape(id)}"]`);
+              target?.scrollIntoView({ behavior: "smooth", block: "center" });
+            }}
+            {...rest}
+          >
+            {children}
+          </a>
+        );
+      }
+      return (
+        <a href={href} target="_blank" rel="noreferrer noopener" {...rest}>
           {children}
         </a>
       );
-    }
-    return (
-      <a href={href} target="_blank" rel="noreferrer noopener" {...rest}>
-        {children}
-      </a>
-    );
-  },
-};
+    },
+  };
+}
 
-export const Markdown = memo(function Markdown({ text, breaks = false }: { text: string; breaks?: boolean }) {
+export interface MarkdownProps {
+  text: string;
+  breaks?: boolean;
+  /** True while the model is still writing this text (cards/diagrams wait). */
+  streaming?: boolean;
+  /** Live-chat hook for OpenUI prompt actions; absent = read-only cards. */
+  onPrompt?: (text: string) => void;
+}
+
+export const Markdown = memo(function Markdown({
+  text,
+  breaks = false,
+  streaming = false,
+  onPrompt,
+}: MarkdownProps) {
+  const components = useMemo(() => buildComponents({ streaming, onPrompt }), [streaming, onPrompt]);
+  const remarkPlugins = breaks
+    ? [remarkGfm, remarkMath, remarkBreaks, remarkCitations]
+    : [remarkGfm, remarkMath, remarkCitations];
   return (
     <div className="prose-lounge">
       <ReactMarkdown
-        remarkPlugins={breaks ? [remarkGfm, remarkMath, remarkBreaks] : [remarkGfm, remarkMath]}
-        rehypePlugins={[rehypeKatex, [rehypeHighlight, { detect: true, ignoreMissing: true }]]}
+        remarkPlugins={remarkPlugins}
+        rehypePlugins={[
+          rehypeRaw,
+          [rehypeSanitize, sanitizeSchema],
+          rehypeKatex,
+          [rehypeHighlight, { detect: true, ignoreMissing: true }],
+        ]}
         components={components as any}
       >
         {text}

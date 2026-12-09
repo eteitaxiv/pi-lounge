@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { ChatView, StreamingPartial, UiBlock, UiMessage } from "../../../server/src/shared/protocol.ts";
 import { answerBlockKey, answerBlockKeys } from "../../../server/src/shared/answer-first.ts";
 import { Markdown } from "./Markdown.tsx";
@@ -130,13 +130,15 @@ export function AssistantMessage({
   results,
   streaming = false,
   answerKeys,
+  onPrompt,
 }: {
   msg: Extract<UiMessage, { kind: "assistant" }>;
   results: Map<string, UiMessage>;
   streaming?: boolean;
   answerKeys?: Set<string>;
+  onPrompt?: (text: string) => void;
 }) {
-  if (streaming) return <StreamingAssistant blocks={msg.blocks} results={results} />;
+  if (streaming) return <StreamingAssistant blocks={msg.blocks} results={results} onPrompt={onPrompt} />;
 
   const blocks = msg.blocks;
   let lastToolIdx = -1;
@@ -167,7 +169,7 @@ export function AssistantMessage({
         )}
         {answerText ? (
           <div className="relative">
-            <Markdown text={answerText} />
+            <Markdown text={answerText} onPrompt={onPrompt} />
             <button
               onClick={() => void copyText(answerText)}
               className="icon-btn absolute -right-1 -top-1 h-7 w-7 opacity-0 transition-opacity group-hover:opacity-100"
@@ -188,7 +190,15 @@ export function AssistantMessage({
  * thinking, prose streams as prose, tool calls show their running state.
  * The settled message then collapses into the answer-first grammar.
  */
-function StreamingAssistant({ blocks, results }: { blocks: UiBlock[]; results: Map<string, UiMessage> }) {
+function StreamingAssistant({
+  blocks,
+  results,
+  onPrompt,
+}: {
+  blocks: UiBlock[];
+  results: Map<string, UiMessage>;
+  onPrompt?: (text: string) => void;
+}) {
   return (
     <div className="group flex gap-3.5 msg-enter">
       <Avatar />
@@ -200,7 +210,7 @@ function StreamingAssistant({ blocks, results }: { blocks: UiBlock[]; results: M
           if (b.type === "text") {
             return (
               <div key={i} className="caret">
-                <Markdown text={b.text} />
+                <Markdown text={b.text} streaming onPrompt={onPrompt} />
               </div>
             );
           }
@@ -293,7 +303,15 @@ export function NoticeMessage({ msg }: { msg: Extract<UiMessage, { kind: "notice
 }
 
 /** Streaming partial — same pill grammar, live. */
-export function StreamingMessage({ partial, results }: { partial: StreamingPartial; results: Map<string, UiMessage> }) {
+export function StreamingMessage({
+  partial,
+  results,
+  onPrompt,
+}: {
+  partial: StreamingPartial;
+  results: Map<string, UiMessage>;
+  onPrompt?: (text: string) => void;
+}) {
   const fake = {
     kind: "assistant" as const,
     id: "streaming",
@@ -303,7 +321,7 @@ export function StreamingMessage({ partial, results }: { partial: StreamingParti
     usage: partial.usage,
     timestamp: partial.startedAt,
   };
-  return <AssistantMessage msg={fake} results={results} streaming />;
+  return <AssistantMessage msg={fake} results={results} streaming onPrompt={onPrompt} />;
 }
 
 /** Build toolCallId → toolResult lookup for one transcript. */
@@ -316,6 +334,13 @@ export function resultIndex(messages: UiMessage[]): Map<string, UiMessage> {
 export function MessageList({ view, chatId }: { view: Pick<ChatView, "messages" | "streaming">; chatId?: string | null }) {
   const results = resultIndex(view.messages);
   const answerKeys = answerBlockKeys(view.messages);
+  const sendPrompt = useCallback(
+    (text: string) => {
+      if (chatId) wsSend({ t: "prompt", chatId, message: text });
+    },
+    [chatId],
+  );
+  const onPrompt = chatId ? sendPrompt : undefined;
   const [editingId, setEditingId] = useState<string | null>(null);
   const matchedResults = new Set(
     view.messages.flatMap((m) =>
@@ -337,7 +362,15 @@ export function MessageList({ view, chatId }: { view: Pick<ChatView, "messages" 
               />
             );
           case "assistant":
-            return <AssistantMessage key={m.id} msg={m} results={results} answerKeys={answerKeys} />;
+            return (
+              <AssistantMessage
+                key={m.id}
+                msg={m}
+                results={results}
+                answerKeys={answerKeys}
+                onPrompt={onPrompt}
+              />
+            );
           case "toolResult":
             return matchedResults.has(m.toolCallId) ? null : (
               <div key={m.id} className="pl-[46px]">
@@ -363,7 +396,7 @@ export function MessageList({ view, chatId }: { view: Pick<ChatView, "messages" 
             return null;
         }
       })}
-      {view.streaming && <StreamingMessage partial={view.streaming} results={results} />}
+      {view.streaming && <StreamingMessage partial={view.streaming} results={results} onPrompt={onPrompt} />}
     </div>
   );
 }

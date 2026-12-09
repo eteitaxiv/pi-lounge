@@ -1,3 +1,10 @@
+/** Rewrite a markdown image source to something the browser can load. */
+export function imageSrc(src: string): string {
+  if (/^(https?:|data:|blob:)/.test(src)) return src;
+  if (src.startsWith("~/")) src = src.slice(2);
+  return `/api/fs?path=${encodeURIComponent(src)}`;
+}
+
 /** Display a filesystem path with the user's home shortened to ~. */
 export function tildePath(p: string): string {
   return p.replace(/^\/home\/[^/]+/, "~").replace(/^\/Users\/[^/]+/, "~");

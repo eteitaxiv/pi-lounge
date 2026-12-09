@@ -27,6 +27,10 @@ does not ship. What ships instead:
   answer. Thinking and tool activity collapse into friendly pills
   (💾 memory, 📚 knowledge, 📜 mevzuat, 🔎 search…), with optional
   "always open" preferences.
+- **Rich, safe rendering.** Mermaid diagrams, syntax-highlighted code,
+  sanitized raw HTML, sandboxed HTML previews, OpenUI-style interactive
+  cards (buttons and forms that send real prompts), and numbered
+  citations/sources — all rendered from ordinary Markdown fences.
 - **Knowledge Studio.** Browse, search, read, and edit the curated Markdown
   knowledge base with word-budget bars, live preview, and the same hard
   1000-word guard the agent's own tools enforce.
@@ -193,6 +197,16 @@ the active chat's on/off/inherit override. Both chat menus have a
 historical session it resumes the session first. Lounge no longer derives
 its own titles.
 
+### The Lounge companion extension — rendering guide + `/lounge`
+
+Ships inside Lounge (`server/src/extensions/lounge-guide.ts`) and loads into
+every chat child next to the custom-UI bridge. When `PI_LOUNGE=1` it adds a
+short `lounge_rendering` system-prompt section — a menu of what renders
+(Markdown/GFM, code, mermaid, sanitized HTML, OpenUI cards, sources), not a
+cookbook — and registers `/lounge`. Inside Lounge the command reports the
+app URL; outside, it can boot a local checkout (`PI_LOUNGE_HOME`) and report
+the URL once healthy. In a normal terminal pi the extension stays inert.
+
 ### Also plays well with
 
 | Extension | What it adds |
@@ -245,6 +259,8 @@ app shell installable while all data stays live from your server.
 | `LOUNGE_PORT` | `3000` | HTTP/WebSocket port |
 | `PI_BIN` | `pi` | Path to the pi executable |
 | `LOUNGE_DEFAULT_WORKSPACE` | `~/Workspace` | Where New Chat starts |
+| `LOUNGE_PUBLIC_URL` | `http://<bind>:<port>` | URL reported by `/lounge` |
+| `PI_LOUNGE_HOME` | `~/Dev/pi-chat` | Checkout `/lounge` boots outside Lounge |
 | `LOUNGE_SETTINGS` | `~/.pi/agent/lounge-settings.json` | UI-only sidecar (workspace, pins, prefs) |
 | `PI_CODING_AGENT_DIR` | `~/.pi/agent` | pi agent dir (sessions, SYSTEM.md, variables) |
 | `KNOWLEDGE_DIR` | `~/.agents/knowledge` | Knowledge base root |
@@ -271,8 +287,9 @@ credential/state directories (`.ssh`, `.gnupg`, `.pi`, `.agents`,
 ## Development
 
 ```bash
-npm test          # 74 unit tests (framing, parsing, search, knowledge,
-                  # fs safety, settings, titles, extension-dialog parsing)
+npm test          # 91 unit tests (framing, parsing, search, knowledge,
+                  # fs safety, settings, titles, extension-dialog parsing,
+                  # OpenUI, citations, Lounge guide)
 npm run build     # production web build
 npm run dev       # server with --watch
 npm run dev:web   # Vite dev server with API/WS proxy
@@ -294,12 +311,14 @@ architecture plan lives in `PLAN.md` (also local).
 ## Roadmap
 
 Done: chat surface, PWA, reconnect, Knowledge Studio, Mnemosyne browser,
-Schedules, System editor, Settings, search, pins, mini file manager.
+Schedules, System editor, Settings, search, pins, mini file manager,
+rich rendering (mermaid, highlighted code, sanitized/sandboxed HTML),
+OpenUI-style interactive cards, citations/sources, and the `/lounge`
+companion extension.
 
-Someday, maybe: voice (local STT/TTS), OpenUI-style interactive cards,
-household multi-user, npm publishing with a `/lounge` companion extension,
-and a shared `pi-knowledge-core` package when the validation rules next
-change.
+Someday, maybe: voice (local STT/TTS), household multi-user, npm publishing
+with a `pi install npm:` listing, and a shared `pi-knowledge-core` package
+when the validation rules next change.
 
 Non-goals, forever: terminal panes, git/diff UI, worktrees, agent-tab
 strips, code sandboxes, cloud relays, telemetry of any kind.
