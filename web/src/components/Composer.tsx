@@ -5,6 +5,7 @@ import { useLounge } from "../store.ts";
 import { NATIVE_COMMANDS, parseNativeCommand, runNativeCommand } from "../nativeCommands.ts";
 import { fsUpload, searchFiles, type FileMatch } from "../api.ts";
 import { fileMention } from "../paths.ts";
+import { useEnterSends } from "../inputModality.ts";
 import { IconFile, IconFolder, IconPaperclip, IconSend, IconStop, IconX } from "./icons.tsx";
 
 const SOURCE_LABEL: Record<string, string> = {
@@ -70,6 +71,7 @@ export function Composer({
   const connected = useLounge((s) => s.connected);
   const cwd = useLounge((s) => s.views[chatId]?.cwd || s.defaultWorkspace || "~");
   const toast = useLounge((s) => s.toast);
+  const enterSends = useEnterSends();
 
   useEffect(() => {
     draftRef.current = draft;
@@ -261,7 +263,7 @@ export function Composer({
         setMentionDismissed(true);
         return;
       }
-      if ((e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) && !e.nativeEvent.isComposing) {
+      if ((e.key === "Tab" || (enterSends && e.key === "Enter" && !e.shiftKey)) && !e.nativeEvent.isComposing) {
         const pick = mentionMatches[mentionIndex];
         if (pick) {
           e.preventDefault();
@@ -286,7 +288,7 @@ export function Composer({
         setCmdDismissed(true);
         return;
       }
-      if ((e.key === "Tab" || (e.key === "Enter" && !e.shiftKey)) && !e.nativeEvent.isComposing) {
+      if ((e.key === "Tab" || (enterSends && e.key === "Enter" && !e.shiftKey)) && !e.nativeEvent.isComposing) {
         const pick = matches[cmdIndex];
         if (pick) {
           const exact = draft.trim().toLowerCase() === `/${pick.name.toLowerCase()}`;
@@ -299,7 +301,8 @@ export function Composer({
         }
       }
     }
-    if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+    // Mobile: the return key is a newline, sending is the button's job.
+    if (enterSends && e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
       e.preventDefault();
       void send();
     }
@@ -510,8 +513,12 @@ export function Composer({
               {uploading
                 ? "uploading…"
                 : running
-                  ? "Enter queues a steering message"
-                  : "Enter to send · Shift+Enter for a new line · / commands · @ files"}
+                  ? enterSends
+                    ? "Enter queues a steering message"
+                    : "Send queues a steering message"
+                  : enterSends
+                    ? "Enter to send · Shift+Enter for a new line · / commands · @ files"
+                    : "Enter for a new line · / commands · @ files"}
             </span>
             <div className="ml-auto flex items-center gap-2">
               {running ? (

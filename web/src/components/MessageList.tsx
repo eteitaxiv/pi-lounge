@@ -5,6 +5,7 @@ import { Markdown } from "./Markdown.tsx";
 import { NotesPill, Pill, ThinkingPill, ToolCallPill } from "./Pills.tsx";
 import { useLounge } from "../store.ts";
 import { wsSend } from "../ws.ts";
+import { useEnterSends } from "../inputModality.ts";
 import { IconBranch, IconCopy, IconEdit } from "./icons.tsx";
 import {
   getReading,
@@ -27,6 +28,7 @@ async function copyText(text: string) {
 function BranchEditor({ chatId, original, onDone }: { chatId: string; original: string; onDone: () => void }) {
   const [text, setText] = useState(original);
   const [sending, setSending] = useState(false);
+  const enterSends = useEnterSends();
 
   const submit = () => {
     if (!text.trim() || sending) return;
@@ -47,7 +49,7 @@ function BranchEditor({ chatId, original, onDone }: { chatId: string; original: 
         rows={3}
         className="w-full resize-none bg-transparent text-[14px] leading-relaxed text-ink outline-none"
         onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey) {
+          if (enterSends && e.key === "Enter" && !e.shiftKey) {
             e.preventDefault();
             submit();
           }
