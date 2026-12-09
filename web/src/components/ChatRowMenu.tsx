@@ -20,7 +20,7 @@ export function ChatRowMenu({ target, x, y, onClose }: { target: RowTarget; x: n
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState({ x, y });
   const [dialog, setDialog] = useState<null | "rename" | "delete">(null);
-  const { sessions, views, toast, refreshSessions, pinSession, openHistory } = useLounge();
+  const { sessions, views, toast, refreshSessions, pinSession, openHistory, liveChats } = useLounge();
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -46,6 +46,8 @@ export function ChatRowMenu({ target, x, y, onClose }: { target: RowTarget; x: n
   }, [onClose]);
 
   const isSession = target.kind === "session";
+  // A pinned live chat renders as a session row; find the live chat behind it.
+  const liveBehind = isSession ? liveChats.find((c) => c.sessionFile === target.session.file) : undefined;
   const file = isSession ? target.session.file : target.chat.sessionFile;
   const title = isSession ? target.session.title : target.chat.title;
   const pinned = isSession
@@ -104,7 +106,7 @@ export function ChatRowMenu({ target, x, y, onClose }: { target: RowTarget; x: n
         <Item icon={<IconDownload size={14} />} onClick={() => void doExport()}>
           Export markdown
         </Item>
-        {isSession && (
+        {isSession && !liveBehind && (
           <Item icon={<IconPlay size={14} />} onClick={() => {
             wsSend({ t: "resume", file: target.session.file });
             onClose();
@@ -113,6 +115,14 @@ export function ChatRowMenu({ target, x, y, onClose }: { target: RowTarget; x: n
           </Item>
         )}
         <div className="my-1 border-t border-edge" />
+        {liveBehind && (
+          <Item icon={<IconX size={14} />} danger onClick={() => {
+            wsSend({ t: "close", chatId: liveBehind.chatId });
+            onClose();
+          }}>
+            Close live chat
+          </Item>
+        )}
         {isSession ? (
           <Item icon={<IconTrash size={14} />} danger onClick={() => setDialog("delete")}>
             Delete session
