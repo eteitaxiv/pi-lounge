@@ -6,6 +6,7 @@ import type { SessionScanner } from "./sessions/scan.ts";
 import type { ChatManager } from "./chats/manager.ts";
 import { getSettings, isPinned, updateSettings } from "./settings.ts";
 import { deletePath, makeDir, movePath, uploadFile, writeTextFile } from "./fs/ops.ts";
+import { resolveImageSibling } from "./fs/resolve.ts";
 import { listFiles, searchEntries } from "./fs/fileindex.ts";
 import { listSkills, readSkill, setSkillDisabled } from "./skills/store.ts";
 import { forgetMemory, memoryStats, recallMemories, recentMemories, sleepMemory } from "./memory/store.ts";
@@ -82,6 +83,8 @@ const MIME: Record<string, string> = {
   ".jpeg": "image/jpeg",
   ".gif": "image/gif",
   ".webp": "image/webp",
+  ".avif": "image/avif",
+  ".bmp": "image/bmp",
   ".svg": "image/svg+xml",
   ".pdf": "application/pdf",
   ".md": "text/markdown; charset=utf-8",
@@ -485,14 +488,27 @@ export function registerRoutes(app: FastifyInstance, scanner: SessionScanner, ma
   app.get("/api/fs", async (req, reply) => {
     const raw = (req.query as any)?.path;
     const dir = expand(typeof raw === "string" && raw ? raw : homedir());
-    const st = await stat(dir).catch(() => null);
+    let st = await stat(dir).catch(() => null);
+    let file = dir;
+    if (!st) {
+      // Models abbreviate long generated file names when they write Markdown.
+      // One unambiguous image with that prefix in the same folder is the file
+      // they meant; anything else stays missing. Not cached: the file can
+      // appear later in the same turn.
+      const sibling = await resolveImageSibling(dir);
+      if (!sibling) return reply.header("Cache-Control", "no-store").code(404).send({ error: "not found" });
+      file = sibling;
+      st = await stat(sibling).catch(() => null);
+      if (!st?.isFile()) return reply.code(404).send({ error: "not found" });
+      reply.header("X-Lounge-Resolved-Path", sibling);
+    }
     if (!st) return reply.code(404).send({ error: "not found" });
     if (st.isFile()) {
-      const ext = extname(dir).toLowerCase();
+      const ext = extname(file).toLowerCase();
       const mime = MIME[ext] ?? "application/octet-stream";
-      const buf = await readFile(dir);
+      const buf = await readFile(file);
       if ((req.query as any)?.download !== undefined) {
-        const name = dir.split("/").pop() ?? "download";
+        const name = file.split("/").pop() ?? "download";
         reply.header("Content-Disposition", `attachment; filename="${name.replace(/"/g, "")}"`);
       }
       if (mime.startsWith("text/") || mime === "image/svg+xml" || ext === ".md" || ext === ".json") {

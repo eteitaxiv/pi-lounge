@@ -96,7 +96,7 @@ tooling — and the Lounge companion extension teaches it the menu.
 | ```` ```openui ```` | An interactive card: buttons, forms, tabs, tables, stats, and more |
 | ```` ```sources ```` + `[[1]]` | Numbered source cards and inline citation chips that scroll to them |
 | `$…$`, `$$…$$` | Inline and display math via KaTeX |
-| `![alt](path-or-url)` | Images from the web or the workspace file API |
+| `![alt](path-or-url)` | Images from the web or from local files; relative paths resolve against the chat's workspace, and an abbreviated file name still resolves when exactly one image matches |
 
 OpenUI cards are declarative JSON, not executable code. A card can send a
 prompt, open an http(s) link, or copy text; forms compose a message from

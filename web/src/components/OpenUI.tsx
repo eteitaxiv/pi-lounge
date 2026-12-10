@@ -21,9 +21,11 @@ export interface OpenUIProps {
   onPrompt?: (text: string) => void;
   /** Render a text node as markdown (supplied by Markdown.tsx to avoid a cycle). */
   renderText?: (text: string) => ReactNode;
+  /** Folder that relative image paths resolve against. */
+  base?: string | null;
 }
 
-export function OpenUI({ raw, streaming = false, onPrompt, renderText }: OpenUIProps) {
+export function OpenUI({ raw, streaming = false, onPrompt, renderText, base }: OpenUIProps) {
   const parsed = useMemo(() => parseOpenUI(raw), [raw]);
 
   if (!parsed.ok) {
@@ -46,7 +48,7 @@ export function OpenUI({ raw, streaming = false, onPrompt, renderText }: OpenUIP
   return (
     <div className="oui-root">
       {parsed.nodes.map((node, i) => (
-        <NodeView key={i} node={node} onPrompt={onPrompt} renderText={renderText} />
+        <NodeView key={i} node={node} onPrompt={onPrompt} renderText={renderText} base={base} />
       ))}
     </div>
   );
@@ -56,10 +58,12 @@ function NodeView({
   node,
   onPrompt,
   renderText,
+  base,
 }: {
   node: OpenNode;
   onPrompt?: (text: string) => void;
   renderText?: (text: string) => ReactNode;
+  base?: string | null;
 }) {
   switch (node.type) {
     case "card":
@@ -74,7 +78,7 @@ function NodeView({
           {node.children.length > 0 && (
             <div className="oui-card-body">
               {node.children.map((child, i) => (
-                <NodeView key={i} node={child} onPrompt={onPrompt} renderText={renderText} />
+                <NodeView key={i} node={child} onPrompt={onPrompt} renderText={renderText} base={base} />
               ))}
             </div>
           )}
@@ -91,7 +95,7 @@ function NodeView({
       return (
         <div className="oui-row">
           {node.children.map((child, i) => (
-            <NodeView key={i} node={child} onPrompt={onPrompt} renderText={renderText} />
+            <NodeView key={i} node={child} onPrompt={onPrompt} renderText={renderText} base={base} />
           ))}
         </div>
       );
@@ -99,7 +103,7 @@ function NodeView({
       return (
         <div className="oui-column">
           {node.children.map((child, i) => (
-            <NodeView key={i} node={child} onPrompt={onPrompt} renderText={renderText} />
+            <NodeView key={i} node={child} onPrompt={onPrompt} renderText={renderText} base={base} />
           ))}
         </div>
       );
@@ -186,7 +190,7 @@ function NodeView({
     case "divider":
       return <hr className="oui-divider" />;
     case "image":
-      return <img className="oui-image" src={imageSrc(node.src)} alt={node.alt ?? ""} loading="lazy" />;
+      return <img className="oui-image" src={imageSrc(node.src, base)} alt={node.alt ?? ""} loading="lazy" />;
     case "buttons":
       return (
         <div className="oui-buttons">
@@ -204,7 +208,7 @@ function NodeView({
     case "form":
       return <FormView node={node} onPrompt={onPrompt} />;
     case "tabs":
-      return <TabsView node={node} onPrompt={onPrompt} renderText={renderText} />;
+      return <TabsView node={node} onPrompt={onPrompt} renderText={renderText} base={base} />;
     case "accordion":
       return (
         <div className="oui-accordion">
@@ -213,7 +217,7 @@ function NodeView({
               <summary>{section.title}</summary>
               <div className="oui-details-body">
                 {section.children.map((child, j) => (
-                  <NodeView key={j} node={child} onPrompt={onPrompt} renderText={renderText} />
+                  <NodeView key={j} node={child} onPrompt={onPrompt} renderText={renderText} base={base} />
                 ))}
               </div>
             </details>
@@ -378,10 +382,12 @@ function TabsView({
   node,
   onPrompt,
   renderText,
+  base,
 }: {
   node: Extract<OpenNode, { type: "tabs" }>;
   onPrompt?: (text: string) => void;
   renderText?: (text: string) => ReactNode;
+  base?: string | null;
 }) {
   const [active, setActive] = useState(0);
   const current = node.tabs[Math.min(active, node.tabs.length - 1)];
@@ -402,7 +408,7 @@ function TabsView({
       </div>
       <div className="oui-tabbody" role="tabpanel">
         {current?.children.map((child, i) => (
-          <NodeView key={i} node={child} onPrompt={onPrompt} renderText={renderText} />
+          <NodeView key={i} node={child} onPrompt={onPrompt} renderText={renderText} base={base} />
         ))}
       </div>
     </div>

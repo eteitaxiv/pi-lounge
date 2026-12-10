@@ -21,7 +21,7 @@ export const GUIDE = `## Pi Lounge rendering
 
 This chat is running inside Pi Lounge, which renders more than plain Markdown. Use these when they help; ordinary prose is still best most of the time.
 
-- GFM tables, task lists, strikethrough and footnotes; math $…$ and standalone $$…$$ (same-line or on separate lines); images ![alt](path-or-url).
+- GFM tables, task lists, strikethrough and footnotes; math $…$ and standalone $$…$$ (same-line or on separate lines); images ![alt](path-or-url) — for a file a tool saved, copy the path exactly as reported (relative paths resolve against the workspace).
 - Fenced code with a language (\`\`\`ts, \`\`\`python, \`\`\`bash, …) is syntax-highlighted with a copy button.
 - \`\`\`mermaid renders a diagram (flowchart, sequenceDiagram, …).
 - \`\`\`html renders a sanitized preview in a sandboxed frame (no scripts); raw HTML in Markdown is sanitized too.

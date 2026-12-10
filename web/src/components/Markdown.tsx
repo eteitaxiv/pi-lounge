@@ -1,5 +1,5 @@
 import { isValidElement, memo, useEffect, useMemo, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
-import ReactMarkdown from "react-markdown";
+import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
 import remarkBreaks from "remark-breaks";
@@ -26,6 +26,13 @@ import { Sources } from "./Sources.tsx";
  */
 const sanitizeSchema = {
   ...defaultSchema,
+  // `file:` is allowed through so the img/a components can route a local file
+  // link to the file API; every other non-web protocol is still dropped.
+  protocols: {
+    ...defaultSchema.protocols,
+    href: [...(defaultSchema.protocols?.href ?? []), "file"],
+    src: [...(defaultSchema.protocols?.src ?? []), "file"],
+  },
   attributes: {
     ...defaultSchema.attributes,
     "*": [...(defaultSchema.attributes?.["*"] ?? []), "className"],
@@ -146,10 +153,14 @@ function CopyButton({ text }: { text: string }) {
   );
 }
 
-function MarkdownImage({ src, alt, ...rest }: any) {
+/** The workspace of whatever is on screen: the open chat, or the history being read. */
+const selectBase = (s: { activeChatId: string | null; views: Record<string, { cwd?: string }>; history: { summary: { cwd?: string } } | null }) =>
+  s.activeChatId ? s.views[s.activeChatId]?.cwd : s.history?.summary.cwd;
+
+function MarkdownImage({ src, alt, base, ...rest }: any) {
   const [failed, setFailed] = useState(false);
   useEffect(() => setFailed(false), [src]);
-  const resolved = imageSrc(String(src));
+  const resolved = imageSrc(String(src), base);
   const label = String(alt ?? "");
   if (failed) {
     return (
@@ -246,12 +257,18 @@ function HtmlBlock({
 
 type CodeProps = ComponentPropsWithoutRef<"code"> & { node?: any };
 
+/** Same filter as react-markdown's default, minus its blanket drop of `file:`. */
+function loungeUrlTransform(url: string): string {
+  return /^file:\/\//i.test(url) ? url : defaultUrlTransform(url);
+}
+
 interface MarkdownOptions {
   streaming: boolean;
   onPrompt?: (text: string) => void;
+  base?: string | null;
 }
 
-function buildComponents({ streaming, onPrompt }: MarkdownOptions) {
+function buildComponents({ streaming, onPrompt, base }: MarkdownOptions) {
   return {
     pre({ children, node: _node, ...rest }: any) {
       const child = Array.isArray(children) ? children[0] : children;
@@ -268,7 +285,8 @@ function buildComponents({ streaming, onPrompt }: MarkdownOptions) {
             raw={text}
             streaming={streaming}
             onPrompt={onPrompt}
-            renderText={(value) => <Markdown text={value} />}
+            base={base}
+            renderText={(value) => <Markdown text={value} base={base} />}
           />
         );
       }
@@ -292,7 +310,7 @@ function buildComponents({ streaming, onPrompt }: MarkdownOptions) {
     },
     img({ src, node: _node, ...rest }: any) {
       if (!src) return null;
-      return <MarkdownImage src={src} {...rest} />;
+      return <MarkdownImage src={src} base={base} {...rest} />;
     },
     a({ href, children, node: _node, ...rest }: any) {
       const h = String(href ?? "");
@@ -334,6 +352,15 @@ function buildComponents({ streaming, onPrompt }: MarkdownOptions) {
           </a>
         );
       }
+      // A file:// link is a local file: the browser would refuse to open it
+      // from this origin, so route it through the file API like images.
+      if (/^file:\/\//i.test(h)) {
+        return (
+          <a href={imageSrc(h, base)} target="_blank" rel="noreferrer noopener" {...rest}>
+            {children}
+          </a>
+        );
+      }
       return (
         <a href={href} target="_blank" rel="noreferrer noopener" {...rest}>
           {children}
@@ -350,6 +377,8 @@ export interface MarkdownProps {
   streaming?: boolean;
   /** Live-chat hook for OpenUI prompt actions; absent = read-only cards. */
   onPrompt?: (text: string) => void;
+  /** Folder that relative image paths resolve against. Defaults to the open chat's workspace. */
+  base?: string | null;
 }
 
 export const Markdown = memo(function Markdown({
@@ -357,14 +386,18 @@ export const Markdown = memo(function Markdown({
   breaks = false,
   streaming = false,
   onPrompt,
+  base: baseProp,
 }: MarkdownProps) {
-  const components = useMemo(() => buildComponents({ streaming, onPrompt }), [streaming, onPrompt]);
+  const chatBase = useLounge(selectBase);
+  const base = baseProp === undefined ? chatBase : baseProp;
+  const components = useMemo(() => buildComponents({ streaming, onPrompt, base }), [streaming, onPrompt, base]);
   const remarkPlugins = breaks
     ? [remarkGfm, remarkMath, remarkMathDisplay, remarkMathCurrency, remarkBreaks, remarkCitations]
     : [remarkGfm, remarkMath, remarkMathDisplay, remarkMathCurrency, remarkCitations];
   return (
     <div className="prose-lounge">
       <ReactMarkdown
+        urlTransform={loungeUrlTransform}
         remarkPlugins={remarkPlugins}
         rehypePlugins={[
           rehypeRaw,

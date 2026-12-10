@@ -683,9 +683,11 @@ function MdPreview({ path }: { path: string }) {
     };
   }, [path]);
   if (text === null) return <div className="px-3 py-3 text-[12px] text-faint">loading…</div>;
+  // Relative image links in a workspace note resolve against the note's folder.
+  const folder = path.split("/").slice(0, -1).join("/") || "/";
   return (
     <div className="px-3 py-2 text-[12.5px] [&_.prose-lounge]:!text-[12.5px]">
-      <Markdown text={text} />
+      <Markdown text={text} base={folder} />
     </div>
   );
 }

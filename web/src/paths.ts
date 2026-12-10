@@ -1,8 +1,20 @@
-/** Rewrite a markdown image source to something the browser can load. */
-export function imageSrc(src: string): string {
+/**
+ * Rewrite a markdown image source to something the browser can load.
+ *
+ * Web and embedded sources pass through untouched. Local paths go through
+ * the file API: `~/` and `file://` prefixes are stripped, and a relative
+ * path is resolved against `base` — the workspace of the chat on screen, or
+ * the folder of the file being previewed — rather than against the server
+ * process's own working directory.
+ */
+export function imageSrc(src: string, base?: string | null): string {
   if (/^(https?:|data:|blob:)/.test(src)) return src;
-  if (src.startsWith("~/")) src = src.slice(2);
-  return `/api/fs?path=${encodeURIComponent(src)}`;
+  let path = src.replace(/^file:\/\//, "");
+  if (path.startsWith("~/")) path = path.slice(2);
+  else if (path && !path.startsWith("/") && !path.startsWith("~") && base) {
+    path = `${base.replace(/\/+$/, "")}/${path.replace(/^\.\//, "")}`;
+  }
+  return `/api/fs?path=${encodeURIComponent(path)}`;
 }
 
 /** Display a filesystem path with the user's home shortened to ~. */
