@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { homedir } from "node:os";
 import type { SearchHit, SessionSummary } from "../shared/protocol.ts";
 import { branchToMessages, parseSession, sessionTitle } from "./parse.ts";
+import type { ReferenceSource } from "./reference.ts";
 
 interface CacheEntry {
   mtime: number;
@@ -192,6 +193,27 @@ export class SessionScanner {
     if (text === null) return null;
     const parsed = parseSession(text);
     return { summary, messages: branchToMessages(parsed.branch) };
+  }
+
+  /** Look a session up by its header id (chat references only ever name known files). */
+  async byId(id: string): Promise<SessionSummary | null> {
+    return (await this.list()).find((s) => s.id === id) ?? null;
+  }
+
+  /** Everything a prompt needs to quote a session: active branch, title, path, mtime. */
+  async reference(file: string): Promise<ReferenceSource | null> {
+    const summary = await this.summarize(file);
+    if (!summary) return null;
+    const text = await readFile(file, "utf-8").catch(() => null);
+    if (text === null) return null;
+    return {
+      id: summary.id,
+      path: file,
+      title: summary.title,
+      cwd: summary.cwd || null,
+      modified: new Date(summary.mtime).toISOString(),
+      entries: parseSession(text).branch,
+    };
   }
 
   /** Delete a session file (guarded by routes to stay inside the store). */

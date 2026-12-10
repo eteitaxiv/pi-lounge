@@ -1,3 +1,7 @@
+import type { ChatRef } from "./reference.ts";
+
+export type { ChatRef };
+
 /**
  * Shared wire/UI types between the Lounge server and the web client.
  * The web app imports this file directly — keep it dependency-free.

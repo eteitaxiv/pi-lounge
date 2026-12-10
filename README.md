@@ -58,8 +58,11 @@ does not ship. What ships instead:
   cockpit.
 - **Composer that speaks pi.** `@` file search with quoted mentions for
   paths containing spaces, image paste/drop, any-file upload into the
-  workspace, slash-command discovery, and steering while a turn runs. On
-  mobile the return key inserts a newline — sending is the button's job.
+  workspace, slash-command discovery, and steering while a turn runs.
+  Any chat's ⋯ menu has **Add to message**: it attaches that chat to your
+  next message as a quoted reference, so "redo what we did there" needs no
+  explaining. On mobile the return key inserts a newline — sending is the
+  button's job.
 - **A real settings page.** Appearance, chat-display preferences, default
   workspace, and per-chat model, thinking, steering, auto-compaction, and
   token/cost stats. The model picker mirrors pi's scoped set by default,

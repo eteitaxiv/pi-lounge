@@ -4,9 +4,9 @@ import type { LiveChatSummary, SessionSummary } from "../../../server/src/shared
 import { fetchSession, renameSession } from "../api.ts";
 import { downloadText, slugify, transcriptToMarkdown } from "../export.ts";
 import { useLounge } from "../store.ts";
-import { wsSend } from "../ws.ts";
+import { startNewChat, wsSend } from "../ws.ts";
 import { ConfirmDialog, PromptDialog } from "./Dialog.tsx";
-import { IconDownload, IconEdit, IconPin, IconPlay, IconSparkles, IconTrash, IconX } from "./icons.tsx";
+import { IconDownload, IconEdit, IconLink, IconPin, IconPlay, IconSparkles, IconTrash, IconX } from "./icons.tsx";
 
 export type RowTarget =
   | { kind: "session"; session: SessionSummary }
@@ -54,6 +54,26 @@ export function ChatRowMenu({ target, x, y, onClose }: { target: RowTarget; x: n
     ? target.session.pinned
     : !!sessions.find((s) => s.file === target.chat.sessionFile)?.pinned;
 
+  /**
+   * Queue this chat for the next message (pi-web's session reference): the
+   * composer shows a chip, and sending quotes the chat into the prompt.
+   * With no chat open, a new one starts in the default workspace.
+   */
+  const doAddToMessage = () => {
+    const s = useLounge.getState();
+    const summary = isSession ? target.session : s.sessions.find((x) => x.file === target.chat.sessionFile);
+    if (!summary) {
+      toast("Nothing to add yet — this chat has no saved transcript");
+      onClose();
+      return;
+    }
+    const target2 = s.activeChatId && s.views[s.activeChatId] ? s.activeChatId : startNewChat();
+    s.addChatRef(target2, { id: summary.id, file: summary.file, title: summary.title ?? summary.id.slice(0, 8), cwd: summary.cwd });
+    if (window.matchMedia("(max-width: 899px)").matches) useLounge.setState({ leftOpen: false });
+    toast(`Added “${summary.title ?? "untitled chat"}” to the message`);
+    onClose();
+  };
+
   const doExport = async () => {
     let messages = isSession ? null : (views[target.chat.chatId]?.messages ?? []);
     if (isSession) messages = (await fetchSession(target.session.file)).messages;
@@ -89,6 +109,9 @@ export function ChatRowMenu({ target, x, y, onClose }: { target: RowTarget; x: n
             {pinned ? "Unpin chat" : "Pin chat"}
           </Item>
         )}
+        <Item icon={<IconLink size={14} />} onClick={doAddToMessage}>
+          Add to message
+        </Item>
         <Item icon={<IconEdit size={14} />} onClick={() => setDialog("rename")}>
           Rename
         </Item>

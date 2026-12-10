@@ -10,6 +10,7 @@ import type {
   SessionSummary,
   TreeNode,
   UiMessage,
+  ChatRef,
   UiPrefs,
 } from "../../server/src/shared/protocol.ts";
 import { saveDefaultWorkspace, setPinned } from "./api.ts";
@@ -80,6 +81,8 @@ interface LoungeState {
   commandActivity: Record<string, number>;
   /** Terminal-only extension UIs captured by the bridge, per chat. */
   customUi: Record<string, CustomUiScreen[]>;
+  /** Chats queued for the next message, per composer (chat references). */
+  chatRefs: Record<string, ChatRef[]>;
   // request/response payloads (settings popover, branching, tree, export)
   modelsPayload: { chatId: string; models: any[]; scopedModels: any[] } | null;
   thinkingLevelsPayload: { chatId: string; levels: string[] } | null;
@@ -112,6 +115,9 @@ interface LoungeState {
   clearCommandInsert: () => void;
   noteCommandSent: (chatId: string) => void;
   dismissCustomUi: (chatId: string, id: string) => void;
+  addChatRef: (chatId: string, ref: ChatRef) => void;
+  removeChatRef: (chatId: string, id: string) => void;
+  clearChatRefs: (chatId: string) => void;
   setTheme: (t: Theme) => void;
   toggleTheme: () => void;
 }
@@ -173,6 +179,7 @@ export const useLounge = create<LoungeState>((set, get) => ({
   commandSentAt: {},
   commandActivity: {},
   customUi: {},
+  chatRefs: {},
   modelsPayload: null,
   thinkingLevelsPayload: null,
   forkListPayload: null,
@@ -229,6 +236,17 @@ export const useLounge = create<LoungeState>((set, get) => ({
     const list = get().customUi[chatId] ?? [];
     set({ customUi: { ...get().customUi, [chatId]: list.filter((s) => s.id !== id) } });
   },
+
+  addChatRef: (chatId, ref) => {
+    const list = get().chatRefs[chatId] ?? [];
+    if (list.some((r) => r.id === ref.id)) return;
+    set({ chatRefs: { ...get().chatRefs, [chatId]: [...list, ref] } });
+  },
+
+  removeChatRef: (chatId, id) =>
+    set({ chatRefs: { ...get().chatRefs, [chatId]: (get().chatRefs[chatId] ?? []).filter((r) => r.id !== id) } }),
+
+  clearChatRefs: (chatId) => set({ chatRefs: { ...get().chatRefs, [chatId]: [] } }),
 
   saveWorkspace: async (ws) => {
     const saved = await saveDefaultWorkspace(ws);

@@ -1,6 +1,8 @@
 import type { FastifyInstance } from "fastify";
 import type { WebSocket } from "ws";
 import type { ChatEvents, ChatManager } from "./chats/manager.ts";
+import type { SessionScanner } from "./sessions/scan.ts";
+import { expandSessionReferences } from "./sessions/reference.ts";
 import type { ClientMessage } from "./shared/protocol.ts";
 
 /**
@@ -8,7 +10,7 @@ import type { ClientMessage } from "./shared/protocol.ts";
  * everything alive between connections (MUST 2). Reconnect sends the
  * snapshot + full chat state, so a turn still in flight is restored.
  */
-export function registerWs(app: FastifyInstance, manager: ChatManager) {
+export function registerWs(app: FastifyInstance, manager: ChatManager, scanner: SessionScanner) {
   app.get("/ws", { websocket: true }, (socket: WebSocket, _req) => {
     const send = (msg: any) => {
       if (socket.readyState === 1) socket.send(JSON.stringify(msg));
@@ -54,7 +56,12 @@ export function registerWs(app: FastifyInstance, manager: ChatManager) {
             break;
           }
           case "prompt": {
-            const disposition = await manager.prompt(msg.chatId, msg.message, msg.images);
+            // `[title](#session:id)` links become quoted <session-reference> blocks.
+            const message = await expandSessionReferences(msg.message, async (id) => {
+              const summary = await scanner.byId(id);
+              return summary ? scanner.reference(summary.file) : null;
+            });
+            const disposition = await manager.prompt(msg.chatId, message, msg.images);
             // Extension commands are consumed without a run; tell the client so
             // it can echo the command and explain if nothing renders.
             if (disposition === "handled") {

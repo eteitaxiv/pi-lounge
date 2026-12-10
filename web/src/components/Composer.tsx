@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
-import type { PiCommand, UiImage } from "../../../server/src/shared/protocol.ts";
+import type { ChatRef, PiCommand, UiImage } from "../../../server/src/shared/protocol.ts";
 import { wsSend } from "../ws.ts";
 import { useLounge } from "../store.ts";
 import { NATIVE_COMMANDS, parseNativeCommand, runNativeCommand } from "../nativeCommands.ts";
 import { fsUpload, searchFiles, type FileMatch } from "../api.ts";
 import { fileMention } from "../paths.ts";
 import { useEnterSends } from "../inputModality.ts";
-import { IconFile, IconFolder, IconPaperclip, IconSend, IconStop, IconX } from "./icons.tsx";
+import { withSessionLinks } from "../../../server/src/shared/reference.ts";
+import { IconFile, IconFolder, IconLink, IconPaperclip, IconSend, IconStop, IconX } from "./icons.tsx";
 
 const SOURCE_LABEL: Record<string, string> = {
   lounge: "Lounge",
@@ -14,6 +15,8 @@ const SOURCE_LABEL: Record<string, string> = {
   prompt: "Prompt templates",
   skill: "Skills",
 };
+
+const EMPTY_REFS: ChatRef[] = [];
 
 async function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -71,6 +74,7 @@ export function Composer({
   const connected = useLounge((s) => s.connected);
   const cwd = useLounge((s) => s.views[chatId]?.cwd || s.defaultWorkspace || "~");
   const toast = useLounge((s) => s.toast);
+  const refs = useLounge((s) => s.chatRefs[chatId] ?? EMPTY_REFS);
   const enterSends = useEnterSends();
 
   useEffect(() => {
@@ -224,7 +228,7 @@ export function Composer({
   };
 
   const send = async () => {
-    const text = draft.trim();
+    const text = withSessionLinks(draft.trim(), refs);
     if ((!text && images.length === 0) || sending) return;
     setSending(true);
     const native = parseNativeCommand(text);
@@ -241,6 +245,7 @@ export function Composer({
     wsSend({ t: "prompt", chatId, message: text, images: images.length ? images : undefined });
     setDraft("");
     setImages([]);
+    if (refs.length) useLounge.getState().clearChatRefs(chatId);
     setSending(false);
     onSent?.();
     taRef.current?.focus();
@@ -364,6 +369,27 @@ export function Composer({
   return (
     <div className="safe-bottom px-3 pb-3 pt-1 sm:px-4">
       <div className="mx-auto w-full max-w-3xl">
+        {refs.length > 0 && (
+          <div className="mb-2 flex flex-wrap gap-1.5 px-1">
+            {refs.map((r) => (
+              <span
+                key={r.id}
+                className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-edge bg-surface2 py-0.5 pl-2.5 pr-0.5 text-[12px] text-muted"
+                title={`Quotes this chat into the message\n${r.file}`}
+              >
+                <IconLink size={12} className="shrink-0 text-accent" />
+                <span className="min-w-0 truncate">{r.title}</span>
+                <button
+                  onClick={() => useLounge.getState().removeChatRef(chatId, r.id)}
+                  className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full hover:bg-surface3 hover:text-ink"
+                  aria-label={`remove ${r.title}`}
+                >
+                  <IconX size={11} />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
         {images.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-2 px-1">
             {images.map((img, i) => (
@@ -534,7 +560,7 @@ export function Composer({
               ) : (
                 <button
                   onClick={() => void send()}
-                  disabled={!draft.trim() && images.length === 0}
+                  disabled={!draft.trim() && images.length === 0 && refs.length === 0}
                   className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent text-accent-ink shadow-soft transition-all hover:brightness-105 active:scale-95 disabled:opacity-25 disabled:shadow-none sm:h-8 sm:w-8"
                   title="send"
                 >

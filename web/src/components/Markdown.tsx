@@ -1,4 +1,4 @@
-import { isValidElement, memo, useEffect, useMemo, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
+import { Fragment, isValidElement, memo, useEffect, useMemo, useState, type ComponentPropsWithoutRef, type ReactNode } from "react";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import remarkMath from "remark-math";
@@ -15,6 +15,9 @@ import { remarkCitations } from "./remark-citations.ts";
 import { remarkMathCurrency } from "./remark-math-currency.ts";
 import { remarkMathDisplay } from "./remark-math-display.ts";
 import { rehypeFootnoteTargets } from "./rehype-footnotes.ts";
+import { splitSessionReferences, type RenderedReference } from "../../../server/src/shared/reference.ts";
+import { fetchSession } from "../api.ts";
+import { IconChevronRight, IconLink } from "./icons.tsx";
 import { OpenUI } from "./OpenUI.tsx";
 import { Sources } from "./Sources.tsx";
 
@@ -150,6 +153,49 @@ function CopyButton({ text }: { text: string }) {
       {copied ? <IconCheck size={12} /> : <IconCopy size={12} />}
       {copied ? "copied" : "copy"}
     </button>
+  );
+}
+
+/**
+ * A chat the user attached to this message. The quoted text is already in the
+ * message; the card keeps it collapsed and links to the whole session.
+ */
+function SessionReferenceCard({ ref }: { ref: RenderedReference }) {
+  const activeFile = useLounge((s) => (s.activeChatId ? s.views[s.activeChatId]?.sessionFile : null));
+  const toast = useLounge((s) => s.toast);
+  const open = async () => {
+    if (!ref.path || ref.path === activeFile) return;
+    try {
+      useLounge.getState().openHistory(await fetchSession(ref.path));
+    } catch {
+      toast("Could not open that chat");
+    }
+  };
+  const meta = [ref.messages === null ? null : `${ref.messages} message${ref.messages === 1 ? "" : "s"}`, ref.omitted > 0 ? `${ref.omitted} omitted` : null]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <details className="session-ref">
+      <summary className="session-ref-head">
+        <span className="session-ref-icon">
+          <IconLink size={13} />
+        </span>
+        <span className="session-ref-label">Referenced chat</span>
+        <button
+          className="session-ref-title"
+          onClick={(e) => {
+            e.preventDefault();
+            void open();
+          }}
+          title={ref.path}
+        >
+          {ref.title}
+        </button>
+        {meta && <span className="session-ref-meta">{meta}</span>}
+        <IconChevronRight size={14} className="session-ref-chevron" />
+      </summary>
+      {ref.body && <div className="session-ref-body">{ref.body}</div>}
+    </details>
   );
 }
 
@@ -394,22 +440,29 @@ export const Markdown = memo(function Markdown({
   const remarkPlugins = breaks
     ? [remarkGfm, remarkMath, remarkMathDisplay, remarkMathCurrency, remarkBreaks, remarkCitations]
     : [remarkGfm, remarkMath, remarkMathDisplay, remarkMathCurrency, remarkCitations];
+  // Attached chats render as cards instead of their raw block.
+  const parts = useMemo(() => (streaming ? null : splitSessionReferences(text)), [text, streaming]);
+  const md = (t: string) => (
+    <ReactMarkdown
+      urlTransform={loungeUrlTransform}
+      remarkPlugins={remarkPlugins}
+      rehypePlugins={[
+        rehypeRaw,
+        [rehypeSanitize, sanitizeSchema],
+        rehypeFootnoteTargets,
+        rehypeKatex,
+        [rehypeHighlight, { detect: true, ignoreMissing: true }],
+      ]}
+      components={components as any}
+    >
+      {t}
+    </ReactMarkdown>
+  );
   return (
     <div className="prose-lounge">
-      <ReactMarkdown
-        urlTransform={loungeUrlTransform}
-        remarkPlugins={remarkPlugins}
-        rehypePlugins={[
-          rehypeRaw,
-          [rehypeSanitize, sanitizeSchema],
-          rehypeFootnoteTargets,
-          rehypeKatex,
-          [rehypeHighlight, { detect: true, ignoreMissing: true }],
-        ]}
-        components={components as any}
-      >
-        {text}
-      </ReactMarkdown>
+      {parts && parts.length > 1
+        ? parts.map((p, i) => (p.type === "reference" ? <SessionReferenceCard key={i} ref={p.ref} /> : <Fragment key={i}>{md(p.text)}</Fragment>))
+        : md(text)}
     </div>
   );
 });

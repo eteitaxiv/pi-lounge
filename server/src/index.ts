@@ -30,7 +30,7 @@ async function main() {
   const manager = new ChatManager(PI_BIN, settings.defaultWorkspace ?? defaultWorkspace());
 
   await app.register(fastifyWebsocket);
-  registerWs(app, manager);
+  registerWs(app, manager, scanner);
   registerRoutes(app, scanner, manager);
 
   // Serve the built frontend if present (dev mode uses Vite's own server).

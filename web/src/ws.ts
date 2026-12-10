@@ -78,6 +78,7 @@ export function startNewChat(cwd?: string) {
       : `chat-${Date.now()}-${Math.random().toString(36).slice(2)}`;
   state.addOptimisticChat(chatId, workspace ?? "");
   wsSend({ t: "new", chatId, ...(workspace ? { cwd: workspace } : {}) });
+  return chatId;
 }
 
 export function stopWs() {
