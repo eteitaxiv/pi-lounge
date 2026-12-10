@@ -102,7 +102,7 @@ export function CustomUiDialog({ chatId, screen }: { chatId: string; screen: Cus
   return (
     <div className="fixed inset-0 z-[95] flex items-center justify-center p-4">
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm fade-in" onClick={close} />
-      <div className="pop-in relative flex max-h-[88vh] min-w-[320px] max-w-[96vw] flex-col overflow-hidden rounded-2xl border border-edge bg-elevated shadow-lift">
+      <div className="pop-in relative flex max-h-[88vh] w-full min-w-0 max-w-[96vw] flex-col overflow-hidden rounded-2xl border border-edge bg-elevated shadow-lift sm:w-auto sm:min-w-[320px]">
         <div className="flex h-11 shrink-0 items-center gap-2 border-b border-edge px-4">
           <IconTerminal size={14} className="text-accent" />
           <span className="text-[12.5px] font-medium text-ink">{screen.title ?? "Command UI"}</span>

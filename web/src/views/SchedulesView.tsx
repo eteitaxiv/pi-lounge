@@ -250,8 +250,8 @@ function LogsModal({ schedule, onClose }: { schedule: ScheduleSummary; onClose: 
       >
         <div className="flex h-12 shrink-0 items-center gap-2 border-b border-edge px-4">
           <IconScroll size={15} className="text-accent" />
-          <span className="text-[13.5px] font-medium text-ink">{schedule.name}</span>
-          <span className="text-[11.5px] text-faint">journal · refreshes every 5s</span>
+          <span className="min-w-0 flex-1 truncate text-[13.5px] font-medium text-ink">{schedule.name}</span>
+          <span className="hidden text-[11.5px] text-faint sm:inline">journal · refreshes every 5s</span>
           <button onClick={load} className="icon-btn ml-auto h-8 w-8" title="refresh">
             <IconRefresh size={14} />
           </button>

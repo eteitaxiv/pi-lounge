@@ -439,7 +439,7 @@ export function FileSidebar({ root, onInsert }: { root: string; onInsert: (path:
                   const r = (e.currentTarget as HTMLElement).getBoundingClientRect();
                   setMenu({ entry, x: r.right - 190, y: r.bottom + 4 });
                 }}
-                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-faint opacity-0 transition-opacity hover:bg-surface3 hover:text-ink group-hover:opacity-100"
+                className="touch-visible flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-faint opacity-0 transition-opacity hover:bg-surface3 hover:text-ink group-hover:opacity-100 max-[899px]:h-8 max-[899px]:w-8"
                 title="file actions"
               >
                 <IconMore size={13} />
@@ -617,7 +617,10 @@ function FileRowMenu({
     const el = ref.current;
     if (!el) return;
     const r = el.getBoundingClientRect();
-    setPos({ x: Math.min(x, window.innerWidth - r.width - 8), y: Math.min(y, window.innerHeight - r.height - 8) });
+    setPos({
+      x: Math.max(8, Math.min(x, window.innerWidth - r.width - 8)),
+      y: Math.max(8, Math.min(y, window.innerHeight - r.height - 8)),
+    });
   }, [x, y]);
 
   return createPortal(

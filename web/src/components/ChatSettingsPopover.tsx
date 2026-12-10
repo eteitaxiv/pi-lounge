@@ -44,7 +44,7 @@ export function ChatSettingsPopover({ chatId }: { chatId: string }) {
         <IconSettings size={16} />
       </button>
       {open && (
-        <div className="pop-in absolute right-0 top-10 z-[100] max-h-[75vh] w-80 overflow-y-auto rounded-2xl border border-edge bg-elevated p-2 shadow-lift">
+        <div className="pop-in absolute right-0 top-10 z-[100] max-h-[75vh] w-80 overflow-y-auto rounded-2xl border border-edge bg-elevated p-2 shadow-lift max-[899px]:right-[-5.5rem] max-[899px]:w-[calc(100vw-1.5rem)]">
           <ModelPicker
             models={models}
             scopedModels={scopedModels}

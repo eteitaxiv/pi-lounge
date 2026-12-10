@@ -73,7 +73,7 @@ export function CommandsDialog({
   }, [filtered]);
 
   return createPortal(
-    <div className="fixed inset-0 z-[70] flex items-start justify-center px-4 pt-[10vh]" onMouseDown={onClose}>
+    <div className="keyboard-dialog fixed inset-0 z-[70] flex items-start justify-center px-4 pt-[10vh]" onMouseDown={onClose}>
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm fade-in" />
       <div
         className="pop-in relative flex max-h-[78vh] w-full max-w-xl flex-col overflow-hidden rounded-2xl border border-edge bg-elevated shadow-lift"

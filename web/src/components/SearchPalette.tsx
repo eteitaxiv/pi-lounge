@@ -116,7 +116,7 @@ export function SearchPalette({ onClose }: { onClose: () => void }) {
   }
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-start justify-center px-4 pt-[12vh]" onMouseDown={onClose}>
+    <div className="keyboard-dialog fixed inset-0 z-[70] flex items-start justify-center px-4 pt-[12vh]" onMouseDown={onClose}>
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm fade-in" />
       <div
         className="pop-in relative w-full max-w-xl overflow-hidden rounded-2xl border border-edge bg-elevated shadow-lift"

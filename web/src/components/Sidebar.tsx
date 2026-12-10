@@ -468,7 +468,7 @@ function ChatRow({
       {trailing}
       <button
         onClick={onMenu}
-        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-faint opacity-0 transition-opacity hover:bg-surface3 hover:text-ink group-hover:opacity-100"
+        className="touch-visible flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-faint opacity-0 transition-opacity hover:bg-surface3 hover:text-ink group-hover:opacity-100 max-[899px]:h-8 max-[899px]:w-8"
         title="chat actions"
       >
         <IconMore size={14} />

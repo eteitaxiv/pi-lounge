@@ -92,7 +92,7 @@ function TreeRow({
             wsSend({ t: "fork", chatId, entryId: node.id });
             onDone();
           }}
-          className="shrink-0 rounded-md border border-edge px-1.5 py-0.5 text-[10.5px] text-faint opacity-0 transition-opacity hover:border-accent/50 hover:text-accent focus-visible:opacity-100 group-hover:opacity-100"
+          className="touch-visible shrink-0 rounded-md border border-edge px-1.5 py-0.5 text-[10.5px] text-faint opacity-0 transition-opacity hover:border-accent/50 hover:text-accent focus-visible:opacity-100 group-hover:opacity-100"
           title="fork from this message"
         >
           fork here

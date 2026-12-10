@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { initialTheme, useLounge } from "./store.ts";
 import { startNewChat, startWs, wsSend } from "./ws.ts";
 import { initPwa } from "./pwa.ts";
+import { initMobileViewport } from "./viewport.ts";
 import { fetchHealth } from "./api.ts";
 import { fileMention } from "./paths.ts";
 import { Sidebar } from "./components/Sidebar.tsx";
@@ -56,8 +57,9 @@ function EmptyState() {
   const { sessions, openHistory } = useLounge();
   const recent = sessions.slice(0, 3);
   return (
-    <div className="flex h-full items-center justify-center overflow-y-auto p-6">
-      <div className="w-full max-w-2xl text-center">
+    <div className="h-full overflow-y-auto">
+      <div className="flex min-h-full items-center justify-center p-4 sm:p-6">
+        <div className="w-full max-w-2xl text-center">
         <div className="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-[18px] bg-gradient-to-br from-accent to-accent-strong text-accent-ink shadow-glow">
           <IconLogo size={26} strokeWidth={1.8} />
         </div>
@@ -119,6 +121,7 @@ function EmptyState() {
             </div>
           </div>
         )}
+        </div>
       </div>
     </div>
   );
@@ -285,6 +288,8 @@ export default function App() {
     }
   }, []);
 
+  useEffect(() => initMobileViewport(), []);
+
   // A long-lived PWA tab must not silently keep running an old bundle after
   // a deploy. Poll the shell fingerprint and offer a one-click reload.
   useEffect(() => {
@@ -366,16 +371,19 @@ export default function App() {
       {leftOpen && isMobile && (
         <>
           <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm fade-in" onClick={() => useLounge.getState().toggleLeft()} />
-          <aside className="fixed inset-y-0 left-0 z-50 w-[280px] border-r border-edge shadow-lift">
-            <div className="safe-top" />
-            <Sidebar />
+          <aside className="keyboard-sheet fixed inset-y-0 left-0 z-50 flex w-[280px] max-w-[88vw] flex-col border-r border-edge bg-elevated shadow-lift">
+            <div className="safe-top shrink-0" />
+            <div className="min-h-0 flex-1">
+              <Sidebar />
+            </div>
+            <div className="safe-bottom shrink-0" />
           </aside>
         </>
       )}
 
       {/* main */}
       <main className="flex min-w-0 flex-1 flex-col">
-        <div className="safe-top" />
+        <div className="safe-top shrink-0" />
         <Header />
         {appView === "knowledge" ? (
           <KnowledgeView />
@@ -419,7 +427,7 @@ export default function App() {
               </div>
             )}
             {view.extensionUi.length > 0 && (
-              <div className="pointer-events-none fixed inset-x-3 bottom-3 z-[90] sm:inset-x-auto sm:bottom-4 sm:right-4 sm:w-[440px]">
+              <div className="extension-dock pointer-events-none fixed inset-x-3 z-[90] sm:inset-x-auto sm:right-4 sm:w-[440px]">
                 <div className="pointer-events-auto">
                   <ExtensionBubbles chatId={view.chatId} requests={view.extensionUi} />
                 </div>
@@ -460,9 +468,12 @@ export default function App() {
       {rightOpen && isMobile && appView === "chats" && (
         <>
           <div className="fixed inset-0 z-40 bg-black/60 backdrop-blur-sm fade-in" onClick={() => useLounge.getState().toggleRight()} />
-          <aside className="fixed inset-y-0 right-0 z-50 w-[290px] border-l border-edge shadow-lift">
-            <div className="safe-top" />
-            <FileSidebar root={workspaceRoot} onInsert={onInsert} />
+          <aside className="keyboard-sheet fixed inset-y-0 right-0 z-50 flex w-[290px] max-w-[88vw] flex-col border-l border-edge bg-elevated shadow-lift">
+            <div className="safe-top shrink-0" />
+            <div className="min-h-0 flex-1">
+              <FileSidebar root={workspaceRoot} onInsert={onInsert} />
+            </div>
+            <div className="safe-bottom shrink-0" />
           </aside>
         </>
       )}
@@ -473,7 +484,7 @@ export default function App() {
       {activeChatId && activeScreen && <CustomUiDialog chatId={activeChatId} screen={activeScreen} />}
 
       {updateReady && (
-        <div className="fixed left-1/2 top-3 z-[120] flex -translate-x-1/2 items-center gap-3 rounded-full border border-accent/40 bg-elevated py-2 pl-4 pr-2 text-[12.5px] text-ink shadow-lift">
+        <div className="update-banner fixed left-1/2 z-[120] flex w-max max-w-[calc(100vw-1.5rem)] -translate-x-1/2 items-center gap-2.5 rounded-2xl border border-accent/40 bg-elevated py-2 pl-4 pr-2 text-[12.5px] text-ink shadow-lift sm:rounded-full">
           <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent dot-pulse" />
           <span>A new version of Lounge is ready.</span>
           <button
@@ -486,7 +497,7 @@ export default function App() {
       )}
 
       {/* toasts */}
-      <div className="pointer-events-none fixed bottom-5 left-1/2 z-[80] flex -translate-x-1/2 flex-col items-center gap-2">
+      <div className="toast-stack pointer-events-none fixed left-1/2 z-[80] flex max-w-[calc(100vw-1.5rem)] -translate-x-1/2 flex-col items-center gap-2">
         {useLounge((s) => s.toasts).map((t) => (
           <div
             key={t.id}

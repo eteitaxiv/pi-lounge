@@ -86,7 +86,7 @@ function UserMessage({
   return (
     <div className="group flex flex-col items-end msg-enter">
       <div className="flex max-w-[85%] items-start gap-2">
-        <div className="flex shrink-0 gap-0.5 pt-1.5 opacity-0 transition-opacity group-hover:opacity-100">
+        <div className="touch-visible flex shrink-0 gap-0.5 pt-1.5 opacity-0 transition-opacity group-hover:opacity-100">
           <button onClick={() => void copyText(msg.text)} className="icon-btn h-7 w-7" title="copy">
             <IconCopy size={13} />
           </button>
@@ -208,7 +208,7 @@ export function AssistantMessage({
             <Markdown text={answerText} onPrompt={onPrompt} />
             <button
               onClick={() => void copyText(answerText)}
-              className="icon-btn absolute -right-1 -top-1 h-7 w-7 opacity-0 transition-opacity group-hover:opacity-100"
+              className="icon-btn absolute -right-1 -top-1 h-7 w-7 opacity-0 transition-opacity group-hover:opacity-100 max-[899px]:relative max-[899px]:right-auto max-[899px]:top-auto max-[899px]:mt-1 max-[899px]:opacity-100"
               title="copy answer"
             >
               <IconCopy size={13} />

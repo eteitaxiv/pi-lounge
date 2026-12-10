@@ -56,6 +56,8 @@ export function Header() {
           ? "Settings"
           : appView === "skills"
             ? "Skills"
+            : appView === "specialists"
+              ? "Specialists"
             : appView === "memory"
             ? "Memory"
             : appView === "system"

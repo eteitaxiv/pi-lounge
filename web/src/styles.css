@@ -81,6 +81,8 @@ body {
   background:
     radial-gradient(900px 380px at 78% -10%, var(--color-accent-soft), transparent 70%),
     var(--color-base);
+  /* iOS fallback: Chrome uses interactive-widget=resizes-content instead. */
+  padding-bottom: var(--keyboard-inset, 0px);
 }
 
 * {
@@ -577,8 +579,49 @@ button,
   padding-top: env(safe-area-inset-top);
 }
 
-textarea {
+.composer-input {
   field-sizing: content;
+  /* Keep the action row visible even beside a tall keyboard in landscape. */
+  max-height: min(13rem, max(3.25rem, calc(100vh - var(--keyboard-inset, 0px) - 8.5rem)));
+  max-height: min(13rem, max(3.25rem, calc(100dvh - var(--keyboard-inset, 0px) - 8.5rem)));
+}
+
+/* Virtual keyboards must never cover transient controls either. */
+.extension-dock {
+  bottom: calc(0.75rem + env(safe-area-inset-bottom) + var(--keyboard-inset, 0px));
+}
+.toast-stack {
+  bottom: calc(1.25rem + env(safe-area-inset-bottom) + var(--keyboard-inset, 0px));
+}
+.update-banner {
+  top: max(0.75rem, env(safe-area-inset-top));
+}
+.keyboard-dialog {
+  padding-bottom: calc(1rem + var(--keyboard-inset, 0px));
+}
+.keyboard-sheet {
+  bottom: var(--keyboard-inset, 0px);
+}
+@media (min-width: 640px) {
+  .extension-dock {
+    bottom: 1rem;
+  }
+}
+
+/* Touch has no hover: keep row actions discoverable and text fields zoom-free. */
+@media (pointer: coarse) {
+  .touch-visible {
+    opacity: 1;
+  }
+  .icon-btn {
+    min-width: 36px;
+    min-height: 36px;
+  }
+  input,
+  textarea,
+  select {
+    font-size: 16px;
+  }
 }
 
 /* focus rings — visible but warm */

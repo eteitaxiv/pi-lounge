@@ -123,7 +123,7 @@ export function KnowledgeView() {
       )}
       {/* tree pane — static on desktop, slide-over on phones */}
       <div
-        className={`flex w-[300px] shrink-0 flex-col border-r border-edge bg-elevated max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-50 max-md:shadow-lift ${
+        className={`flex w-[300px] max-w-[88vw] shrink-0 flex-col border-r border-edge bg-elevated max-md:fixed max-md:inset-y-0 max-md:left-0 max-md:z-50 max-md:shadow-lift keyboard-sheet ${
           mobileTree ? "" : "max-md:hidden"
         }`}
       >
@@ -235,6 +235,7 @@ export function KnowledgeView() {
             })
           )}
         </div>
+        <div className="safe-bottom shrink-0 md:hidden" />
       </div>
 
       {/* content pane */}
@@ -391,8 +392,9 @@ function WordMeter({ words }: { words: number }) {
 
 function KnowledgeHome({ tree, onNew, onBrowse }: { tree: KnowledgeTree | null; onNew: () => void; onBrowse: () => void }) {
   return (
-    <div className="flex flex-1 items-center justify-center overflow-y-auto p-8">
-      <div className="w-full max-w-lg text-center">
+    <div className="flex-1 overflow-y-auto">
+      <div className="flex min-h-full items-center justify-center p-5 sm:p-8">
+        <div className="w-full max-w-lg text-center">
         <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl border border-edge bg-surface text-accent shadow-soft">
           <IconBook size={24} />
         </div>
@@ -408,7 +410,7 @@ function KnowledgeHome({ tree, onNew, onBrowse }: { tree: KnowledgeTree | null; 
             <Stat label="Per-file cap" value={String(tree.limit)} />
           </div>
         )}
-        <div className="mt-7 flex items-center justify-center gap-2">
+        <div className="mt-7 flex flex-wrap items-center justify-center gap-2">
           <button
             onClick={onBrowse}
             className="inline-flex items-center gap-2 rounded-xl border border-edge bg-surface px-4 py-2.5 text-[13px] font-medium text-muted transition-colors hover:text-ink md:hidden"
@@ -426,6 +428,7 @@ function KnowledgeHome({ tree, onNew, onBrowse }: { tree: KnowledgeTree | null; 
           <p>· One file per topic; start with a <span className="text-muted"># Title</span> heading.</p>
           <p>· Keep entries evergreen — update them when facts change.</p>
           <p>· Near the 1000-word cap? Split into a few dense sub-files.</p>
+        </div>
         </div>
       </div>
     </div>
@@ -460,7 +463,7 @@ function PathDialog({
 }) {
   const [value, setValue] = useState(initial);
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4" onMouseDown={onClose}>
+    <div className="keyboard-dialog fixed inset-0 z-[70] flex items-center justify-center p-4" onMouseDown={onClose}>
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm fade-in" />
       <div
         className="pop-in relative w-full max-w-md rounded-2xl border border-edge bg-elevated p-5 shadow-lift"

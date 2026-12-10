@@ -401,7 +401,7 @@ export function Composer({
                 <span>
                   {mentionMatches.length} file{mentionMatches.length === 1 ? "" : "s"}
                 </span>
-                <span className="font-mono">↑↓ navigate · Tab/Enter insert · esc dismiss</span>
+                <span className="font-mono">{enterSends ? "↑↓ navigate · Tab/Enter insert · esc dismiss" : "Tap to insert · Tab completes"}</span>
               </div>
               <div ref={mentionListRef} className="max-h-[42vh] overflow-y-auto p-1.5">
                 {mentionMatches.map((m, i) => (
@@ -435,7 +435,7 @@ export function Composer({
                 <span>
                   {matches.length} command{matches.length === 1 ? "" : "s"}
                 </span>
-                <span className="font-mono">↑↓ navigate · Tab/Enter insert · esc dismiss</span>
+                <span className="font-mono">{enterSends ? "↑↓ navigate · Tab/Enter insert · esc dismiss" : "Tap to insert · Tab completes"}</span>
               </div>
               <div ref={listRef} className="max-h-[42vh] overflow-y-auto p-1.5">
                 {grouped.map(([source, items]) => (
@@ -488,13 +488,14 @@ export function Composer({
             onSelect={(e) => setCaret((e.target as HTMLTextAreaElement).selectionStart ?? 0)}
             onPaste={onPaste}
             rows={1}
+            enterKeyHint={enterSends ? "send" : "enter"}
             placeholder={running ? "Steer the conversation…" : "Message your assistant…"}
-            className="max-h-52 min-h-[52px] w-full resize-none bg-transparent px-4 pb-1 pt-3.5 text-[15px] leading-relaxed text-ink outline-none placeholder:text-faint"
+            className="composer-input max-h-52 min-h-[52px] w-full resize-none bg-transparent px-4 pb-1 pt-3.5 text-[15px] leading-relaxed text-ink outline-none placeholder:text-faint"
           />
           <div className="flex items-center gap-1.5 px-2.5 pb-2.5">
             <button
               onClick={() => fileRef.current?.click()}
-              className="icon-btn h-8 w-8"
+              className="icon-btn h-10 w-10 sm:h-8 sm:w-8"
               title="attach files or images"
             >
               <IconPaperclip size={16} />
@@ -524,7 +525,7 @@ export function Composer({
               {running ? (
                 <button
                   onClick={() => wsSend({ t: "abort", chatId })}
-                  className="flex h-8 items-center gap-1.5 rounded-xl border border-edge bg-surface2 px-3 text-[12.5px] font-medium text-ink transition-colors hover:border-rose/50 hover:text-rose"
+                  className="flex h-10 items-center gap-1.5 rounded-xl border border-edge bg-surface2 px-3 text-[12.5px] font-medium text-ink transition-colors hover:border-rose/50 hover:text-rose sm:h-8"
                   title="stop"
                 >
                   <IconStop size={12} />
@@ -534,7 +535,7 @@ export function Composer({
                 <button
                   onClick={() => void send()}
                   disabled={!draft.trim() && images.length === 0}
-                  className="flex h-8 w-8 items-center justify-center rounded-xl bg-accent text-accent-ink shadow-soft transition-all hover:brightness-105 active:scale-95 disabled:opacity-25 disabled:shadow-none"
+                  className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent text-accent-ink shadow-soft transition-all hover:brightness-105 active:scale-95 disabled:opacity-25 disabled:shadow-none sm:h-8 sm:w-8"
                   title="send"
                 >
                   <IconSend size={15} strokeWidth={2.2} />

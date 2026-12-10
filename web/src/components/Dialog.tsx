@@ -19,7 +19,7 @@ export function PromptDialog({
 }) {
   const [value, setValue] = useState(initial);
   return (
-    <div className="fixed inset-0 z-[120] flex items-center justify-center p-4" onMouseDown={onClose}>
+    <div className="keyboard-dialog fixed inset-0 z-[120] flex items-center justify-center p-4" onMouseDown={onClose}>
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm fade-in" />
       <div
         className="pop-in relative w-full max-w-md rounded-2xl border border-edge bg-elevated p-5 shadow-lift"

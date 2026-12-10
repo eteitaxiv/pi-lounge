@@ -45,7 +45,7 @@ export function NewChatDialog({ onClose }: { onClose: () => void }) {
   };
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-center justify-center p-4" onMouseDown={onClose}>
+    <div className="keyboard-dialog fixed inset-0 z-[70] flex items-center justify-center p-4" onMouseDown={onClose}>
       <div className="absolute inset-0 bg-black/60 backdrop-blur-sm fade-in" />
       <div
         className="pop-in relative w-full max-w-md rounded-2xl border border-edge bg-elevated p-5 shadow-lift"
@@ -99,7 +99,7 @@ export function NewChatDialog({ onClose }: { onClose: () => void }) {
           </div>
         )}
 
-        <div className="mt-5 flex items-center gap-2">
+        <div className="mt-5 flex flex-wrap items-center gap-2">
           <button
             onClick={() => void makeDefault()}
             className="flex items-center gap-1.5 rounded-xl border border-edge bg-surface px-3 py-2 text-[12px] text-muted transition-colors hover:text-ink"
