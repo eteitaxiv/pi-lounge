@@ -71,32 +71,38 @@ export function lastAssistantText(messages: UiMessage[]): string | null {
   return null;
 }
 
-/** Execute a Lounge-native command. Shared by the composer and the ? panel. */
-export async function runNativeCommand(chatId: string, name: string, args: string): Promise<void> {
-  const toast = useLounge.getState().toast;
+/** Execute a Lounge-native command. True means the composer may clear it. */
+export async function runNativeCommand(chatId: string, name: string, args: string): Promise<boolean> {
+  const state = useLounge.getState();
+  const toast = state.toast;
+  const offline = () => {
+    toast("No connection — command was not sent");
+    return false;
+  };
   switch (name) {
     case "new":
+      if (!state.connected) return offline();
       startNewChat();
-      useLounge.getState().setAppView("chats");
-      return;
+      state.setAppView("chats");
+      return true;
     case "compact":
-      wsSend({ t: "compact", chatId, instructions: args || undefined });
+      if (!wsSend({ t: "compact", chatId, instructions: args || undefined })) return offline();
       toast(args ? "Compacting with custom instructions…" : "Compacting context…");
-      return;
+      return true;
     case "name":
       if (!args) {
         toast("Usage: /name <new name>");
-        return;
+        return false;
       }
-      wsSend({ t: "rename", chatId, name: args });
+      if (!wsSend({ t: "rename", chatId, name: args })) return offline();
       toast(`Renaming chat to “${args}”`);
-      return;
+      return true;
     case "session": {
-      const stats = useLounge.getState().views[chatId]?.stats;
+      const stats = state.views[chatId]?.stats;
       if (!stats) {
-        wsSend({ t: "stats", chatId });
+        if (!wsSend({ t: "stats", chatId })) return offline();
         toast("No stats yet — send a message first.");
-        return;
+        return true;
       }
       const pct = stats.contextUsage?.percent;
       toast(
@@ -104,25 +110,28 @@ export async function runNativeCommand(chatId: string, name: string, args: strin
           pct != null ? ` · context ${Math.round(pct)}%` : ""
         } · $${stats.cost.toFixed(2)}`,
       );
-      return;
+      return true;
     }
     case "copy": {
-      const text = lastAssistantText(useLounge.getState().views[chatId]?.messages ?? []);
+      const text = lastAssistantText(state.views[chatId]?.messages ?? []);
       if (!text) {
         toast("No assistant answer to copy");
-        return;
+        return false;
       }
       try {
         await navigator.clipboard.writeText(text);
         toast("Copied last assistant answer");
+        return true;
       } catch {
         toast("Copy failed");
+        return false;
       }
-      return;
     }
     case "export":
-      wsSend({ t: "export_html", chatId });
+      if (!wsSend({ t: "export_html", chatId })) return offline();
       toast("Exporting standalone HTML…");
-      return;
+      return true;
+    default:
+      return false;
   }
 }

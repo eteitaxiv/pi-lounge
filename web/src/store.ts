@@ -199,7 +199,7 @@ export const useLounge = create<LoungeState>((set, get) => ({
       streaming: null,
       extensionUi: [],
       running: false,
-      queue: { steering: 0, followUp: 0 },
+      queue: { steering: [] },
       toolRunning: null,
       status: null,
       widgets: {},

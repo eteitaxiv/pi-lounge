@@ -61,7 +61,12 @@ does not ship. What ships instead:
   workspace, slash-command discovery, and steering while a turn runs.
   Any chat's ⋯ menu has **Add to message**: it attaches that chat to your
   next message as a quoted reference, so "redo what we did there" needs no
-  explaining. On mobile the return key inserts a newline — sending is the
+  explaining. Pending steering stays visible above the composer and can be
+  recalled to the input; Stop returns queued text instead of discarding it.
+  Sends clear only after pi accepts them, while offline or unconfirmed sends
+  leave the message untouched. Per-chat text drafts survive reloads and PWA
+  restarts, with restorable cards and individual delete controls below the
+  hello screen. On mobile the return key inserts a newline — sending is the
   button's job.
 - **A real settings page.** Appearance, chat-display preferences, default
   workspace, and per-chat model, thinking, steering, auto-compaction, and

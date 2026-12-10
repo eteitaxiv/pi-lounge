@@ -294,17 +294,30 @@ export class ChatManager {
     });
   }
 
-  async abort(chatId: string): Promise<void> {
+  /** Take every pending steering message back into the composer. */
+  async recallQueue(chatId: string): Promise<string[]> {
     const c = this.chats.get(chatId);
     if (!c) throw new Error("chat not found");
     await c.ready;
-    // Esc behavior per docs: clear queue first, then abort.
+    const res = await c.child.send({ type: "clear_queue" });
+    return Array.isArray(res?.steering) ? res.steering.map(String) : [];
+  }
+
+  async abort(chatId: string): Promise<string[]> {
+    const c = this.chats.get(chatId);
+    if (!c) throw new Error("chat not found");
+    await c.ready;
+    // Esc behavior per docs: clear queue first, then abort. The texts belong
+    // back in the editor, not silently destroyed with the interrupted turn.
+    let steering: string[] = [];
     try {
-      await c.child.send({ type: "clear_queue" });
+      const res = await c.child.send({ type: "clear_queue" });
+      if (Array.isArray(res?.steering)) steering = res.steering.map(String);
     } catch {
       /* not streaming — fine */
     }
     await c.child.send({ type: "abort" });
+    return steering;
   }
 
   async setModel(chatId: string, provider: string, modelId: string): Promise<void> {

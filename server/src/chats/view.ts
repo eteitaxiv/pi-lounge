@@ -37,7 +37,7 @@ function blocksFromAssistantContent(content: any): UiBlock[] {
 export class ChatViewAssembler {
   meta: ChatMeta = {
     running: false,
-    queue: { steering: 0, followUp: 0 },
+    queue: { steering: [] },
     toolRunning: null,
     status: null,
     widgets: {},
@@ -84,9 +84,10 @@ export class ChatViewAssembler {
         };
       }
       case "queue_update":
+        // Lounge deliberately exposes steering only. pi supplies the complete
+        // current array, so reconnects and later edits never append duplicates.
         this.meta.queue = {
-          steering: record.steering?.length ?? 0,
-          followUp: record.followUp?.length ?? 0,
+          steering: Array.isArray(record.steering) ? record.steering.map(String) : [],
         };
         return { patch: { queue: this.meta.queue } };
       case "session_info_changed":

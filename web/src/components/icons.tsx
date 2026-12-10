@@ -111,6 +111,9 @@ export const IconBranch = (p: IconProps) => (
 export const IconRefresh = (p: IconProps) => (
   <Icon {...p}><path d="M21 12a9 9 0 1 1-2.6-6.4M21 3v6h-6" /></Icon>
 );
+export const IconRecall = (p: IconProps) => (
+  <Icon {...p}><path d="m9 14-5-5 5-5" /><path d="M20 20v-7a4 4 0 0 0-4-4H4" /></Icon>
+);
 export const IconPlay = (p: IconProps) => (
   <Icon {...p}><path d="m6 4 14 8-14 8Z" /></Icon>
 );

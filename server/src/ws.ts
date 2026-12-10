@@ -67,11 +67,23 @@ export function registerWs(app: FastifyInstance, manager: ChatManager, scanner: 
             if (disposition === "handled") {
               send({ t: "command_handled", chatId: msg.chatId, command: msg.message.trim() });
             }
+            // Acceptance, not run completion: this is the only point at which
+            // the composer may clear its submitted text.
+            if (msg.requestId) {
+              send({ t: "prompt_accepted", chatId: msg.chatId, requestId: msg.requestId, disposition });
+            }
             break;
           }
-          case "abort":
-            await manager.abort(msg.chatId);
+          case "recall_queue": {
+            const steering = await manager.recallQueue(msg.chatId);
+            send({ t: "queue_recalled", chatId: msg.chatId, requestId: msg.requestId, steering });
             break;
+          }
+          case "abort": {
+            const steering = await manager.abort(msg.chatId);
+            if (msg.requestId) send({ t: "abort_done", chatId: msg.chatId, requestId: msg.requestId, steering });
+            break;
+          }
           case "close":
             await manager.close(msg.chatId);
             break;
@@ -159,7 +171,11 @@ export function registerWs(app: FastifyInstance, manager: ChatManager, scanner: 
             break;
         }
       } catch (err: any) {
-        send({ t: "error", message: err.message ?? String(err) });
+        const message = err.message ?? String(err);
+        // Request-scoped failures return to the exact composer submission;
+        // unrelated legacy/fire-and-forget commands keep the old toast path.
+        if ("requestId" in msg && msg.requestId) send({ t: "request_error", requestId: msg.requestId, message });
+        else send({ t: "error", message });
       }
     });
 

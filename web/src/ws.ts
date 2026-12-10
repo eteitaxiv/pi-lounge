@@ -1,4 +1,4 @@
-import type { ClientMessage } from "../../server/src/shared/protocol.ts";
+import type { ClientMessage, ServerMessage, UiImage } from "../../server/src/shared/protocol.ts";
 import { useLounge } from "./store.ts";
 
 let socket: WebSocket | null = null;
@@ -12,12 +12,103 @@ export function wsSend(msg: ClientMessage): boolean {
   return true;
 }
 
-function connect() {
-  const store = useLounge.getState();
-  const proto = location.protocol === "https:" ? "wss" : "ws";
-  socket = new WebSocket(`${proto}://${location.host}/ws`);
+export type RequestErrorKind = "offline" | "rejected" | "unconfirmed";
 
-  socket.onopen = () => {
+export class WsRequestError extends Error {
+  kind: RequestErrorKind;
+
+  constructor(kind: RequestErrorKind, message: string) {
+    super(message);
+    this.name = "WsRequestError";
+    this.kind = kind;
+  }
+}
+
+type PendingRequest = {
+  resolve: (message: any) => void;
+  reject: (error: WsRequestError) => void;
+  timer: ReturnType<typeof setTimeout>;
+};
+const pendingRequests = new Map<string, PendingRequest>();
+
+function newRequestId(): string {
+  return typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `request-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+/**
+ * A request whose outcome is acknowledged by the server. There is deliberately
+ * no automatic retry: a dropped acknowledgement is ambiguous, so the composer
+ * keeps the text and asks the user to check before submitting it again.
+ */
+function wsRequest<T>(msg: ClientMessage, timeoutMs = 20_000): Promise<T> {
+  if (!socket || socket.readyState !== 1) {
+    return Promise.reject(new WsRequestError("offline", "No connection"));
+  }
+  const requestId = newRequestId();
+  const wire = { ...msg, requestId } as ClientMessage;
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => {
+      pendingRequests.delete(requestId);
+      reject(new WsRequestError("unconfirmed", "Lounge did not confirm the request in time"));
+    }, timeoutMs);
+    pendingRequests.set(requestId, { resolve, reject, timer });
+    try {
+      socket!.send(JSON.stringify(wire));
+    } catch {
+      clearTimeout(timer);
+      pendingRequests.delete(requestId);
+      reject(new WsRequestError("unconfirmed", "The connection failed before confirmation"));
+    }
+  });
+}
+
+function settleRequest(msg: ServerMessage): void {
+  if (msg.t === "request_error") {
+    const pending = pendingRequests.get(msg.requestId);
+    if (!pending) return;
+    clearTimeout(pending.timer);
+    pendingRequests.delete(msg.requestId);
+    pending.reject(new WsRequestError("rejected", msg.message));
+    return;
+  }
+  if (msg.t !== "prompt_accepted" && msg.t !== "queue_recalled" && msg.t !== "abort_done") return;
+  const pending = pendingRequests.get(msg.requestId);
+  if (!pending) return;
+  clearTimeout(pending.timer);
+  pendingRequests.delete(msg.requestId);
+  pending.resolve(msg);
+}
+
+function failPendingRequests(): void {
+  const pending = [...pendingRequests.values()];
+  pendingRequests.clear();
+  for (const p of pending) {
+    clearTimeout(p.timer);
+    p.reject(new WsRequestError("unconfirmed", "Connection lost before Lounge confirmed the request"));
+  }
+}
+
+export function wsPrompt(input: { chatId: string; message: string; images?: UiImage[] }) {
+  return wsRequest<Extract<ServerMessage, { t: "prompt_accepted" }>>({ t: "prompt", ...input });
+}
+
+export function wsRecallQueue(chatId: string) {
+  return wsRequest<Extract<ServerMessage, { t: "queue_recalled" }>>({ t: "recall_queue", chatId });
+}
+
+export function wsAbort(chatId: string) {
+  return wsRequest<Extract<ServerMessage, { t: "abort_done" }>>({ t: "abort", chatId });
+}
+
+function connect() {
+  const proto = location.protocol === "https:" ? "wss" : "ws";
+  const current = new WebSocket(`${proto}://${location.host}/ws`);
+  socket = current;
+
+  current.onopen = () => {
+    if (socket !== current) return;
     retryMs = 500;
     useLounge.getState().setConnected(true);
     wsSend({ t: "hello" });
@@ -28,28 +119,33 @@ function connect() {
     if (active) wsSend({ t: "open", chatId: active });
   };
 
-  socket.onmessage = (ev) => {
+  current.onmessage = (ev) => {
+    if (socket !== current) return;
     try {
-      const msg = JSON.parse(ev.data);
+      const msg = JSON.parse(ev.data) as ServerMessage;
+      settleRequest(msg);
       useLounge.getState().applyServerMessage(msg);
     } catch {
       /* ignore malformed */
     }
   };
 
-  socket.onclose = () => {
+  current.onclose = () => {
+    // A replaced socket must never disconnect or reject requests belonging to
+    // the newer connection that superseded it.
+    if (socket !== current) return;
     useLounge.getState().setConnected(false);
     socket = null;
+    failPendingRequests();
     if (!wantConnected) return;
     if (retryTimer) clearTimeout(retryTimer);
     retryTimer = window.setTimeout(connect, retryMs);
     retryMs = Math.min(retryMs * 2, 8000);
   };
 
-  socket.onerror = () => {
-    socket?.close();
+  current.onerror = () => {
+    current.close();
   };
-  void store;
 }
 
 export function startWs() {

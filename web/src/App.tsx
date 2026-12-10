@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { initialTheme, useLounge } from "./store.ts";
 import { startNewChat, startWs, wsSend } from "./ws.ts";
 import { initPwa } from "./pwa.ts";
@@ -21,7 +21,8 @@ import { MemoryView } from "./views/MemoryView.tsx";
 import { SystemView } from "./views/SystemView.tsx";
 import { SkillsView } from "./views/SkillsView.tsx";
 import { SpecialistsView } from "./views/SpecialistsView.tsx";
-import { IconBook, IconChat, IconClock, IconLogo, IconPlus } from "./components/icons.tsx";
+import { IconBook, IconChat, IconClock, IconLogo, IconPlus, IconX } from "./components/icons.tsx";
+import { drafts, installDraftFlushListeners, withoutSubmittedText, type DraftEntry } from "./drafts.ts";
 import {
   clearChatReadingLocks,
   isProgrammaticScroll,
@@ -53,53 +54,93 @@ function greeting(): string {
   return "Good evening";
 }
 
-function EmptyState() {
+function EmptyState({
+  draftEntries,
+  onOpenDraft,
+  onDeleteDraft,
+}: {
+  draftEntries: DraftEntry[];
+  onOpenDraft: (entry: DraftEntry) => void;
+  onDeleteDraft: (chatId: string) => void;
+}) {
   const { sessions, openHistory } = useLounge();
   const recent = sessions.slice(0, 3);
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="flex min-h-full items-center justify-center p-4 sm:p-6">
+    <div className="h-full overflow-y-auto" data-hello-page>
+      {/* The opening screen is deliberately just the room and its three
+          actions. Everything with list density lives below the fold. */}
+      <section className="flex min-h-full items-center justify-center p-4 sm:p-6" data-hello-hero>
         <div className="w-full max-w-2xl text-center">
-        <div className="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-[18px] bg-gradient-to-br from-accent to-accent-strong text-accent-ink shadow-glow">
-          <IconLogo size={26} strokeWidth={1.8} />
+          <div className="mx-auto mb-6 flex h-14 w-14 items-center justify-center rounded-[18px] bg-gradient-to-br from-accent to-accent-strong text-accent-ink shadow-glow">
+            <IconLogo size={26} strokeWidth={1.8} />
+          </div>
+          <h2 className="font-display text-[34px] font-medium leading-tight tracking-[-0.015em] text-ink sm:text-[40px]">
+            {greeting()}.
+          </h2>
+          <p className="mx-auto mt-2 max-w-md text-[14px] leading-relaxed text-muted">
+            Your assistant is here — chats, memory, knowledge and schedules, all in one quiet room.
+          </p>
+          <div className="mt-8 grid gap-3 sm:grid-cols-3">
+            <ActionCard icon={<IconPlus size={18} />} title="New chat" sub="Start a conversation" onClick={startDefaultChat} />
+            <ActionCard
+              icon={<IconBook size={18} />}
+              title="Knowledge"
+              sub="Browse long-term memory"
+              onClick={() => useLounge.getState().setAppView("knowledge")}
+            />
+            <ActionCard
+              icon={<IconClock size={18} />}
+              title="Schedules"
+              sub="Digests & recurring runs"
+              onClick={() => useLounge.getState().setAppView("schedules")}
+            />
+          </div>
         </div>
-        <h2 className="font-display text-[34px] font-medium leading-tight tracking-[-0.015em] text-ink sm:text-[40px]">
-          {greeting()}.
-        </h2>
-        <p className="mx-auto mt-2 max-w-md text-[14px] leading-relaxed text-muted">
-          Your assistant is here — chats, memory, knowledge and schedules, all in one quiet room.
-        </p>
+      </section>
 
-        <div className="mt-8 grid gap-3 sm:grid-cols-3">
-          <ActionCard
-            icon={<IconPlus size={18} />}
-            title="New chat"
-            sub="Start a conversation"
-            onClick={startDefaultChat}
-          />
-          <ActionCard
-            icon={<IconBook size={18} />}
-            title="Knowledge"
-            sub="Browse long-term memory"
-            onClick={() => useLounge.getState().setAppView("knowledge")}
-          />
-          <ActionCard
-            icon={<IconClock size={18} />}
-            title="Schedules"
-            sub="Digests & recurring runs"
-            onClick={() => useLounge.getState().setAppView("schedules")}
-          />
-        </div>
-
-        <button
-          onClick={() => useLounge.getState().setNewChatOpen(true)}
-          className="mt-4 text-[12px] text-faint underline decoration-edge underline-offset-4 transition-colors hover:text-muted"
-        >
-          or start in a different folder
-        </button>
+      <div className="mx-auto w-full max-w-2xl px-4 pb-10 sm:px-6">
+        <section className="text-left" data-hello-drafts>
+          <div className="mb-2 flex items-center gap-2 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-faint">
+            <span>Drafts</span>
+            {draftEntries.length > 0 && <span>· {draftEntries.length}</span>}
+          </div>
+          {draftEntries.length === 0 ? (
+            <p className="px-1 text-[12px] text-faint">No unsent drafts.</p>
+          ) : (
+            <div className="space-y-1.5">
+              {draftEntries.map((entry) => {
+                const title = entry.title ?? sessions.find((s) => s.file === entry.sessionFile)?.title ?? "New chat";
+                return (
+                  <div key={entry.chatId} className="card flex items-center pr-1.5" data-draft-id={entry.chatId}>
+                    <button onClick={() => onOpenDraft(entry)} className="min-w-0 flex-1 px-4 py-3 text-left" title="Restore draft">
+                      <span className="flex items-center gap-3">
+                        <IconChat size={15} className="shrink-0 text-faint" />
+                        <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-muted">{title}</span>
+                        <span className="shrink-0 text-[11px] text-faint">
+                          {new Date(entry.updatedAt).toLocaleDateString(undefined, { month: "short", day: "numeric" })}
+                        </span>
+                      </span>
+                      <span className="mt-1 line-clamp-2 block text-[12px] leading-relaxed text-faint">
+                        {entry.text.replace(/\s+/g, " ").trim()}
+                      </span>
+                    </button>
+                    <button
+                      onClick={() => onDeleteDraft(entry.chatId)}
+                      className="icon-btn h-10 w-10 shrink-0"
+                      aria-label={`Delete draft for ${title}`}
+                      title="Delete draft"
+                    >
+                      <IconX size={13} />
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          )}
+        </section>
 
         {recent.length > 0 && (
-          <div className="mt-9 text-left">
+          <section className="mt-8 text-left" data-hello-pickup>
             <div className="mb-2 text-[10.5px] font-semibold uppercase tracking-[0.09em] text-faint">Pick up where you left off</div>
             <div className="space-y-1.5">
               {recent.map((s) => (
@@ -119,8 +160,16 @@ function EmptyState() {
                 </button>
               ))}
             </div>
-          </div>
+          </section>
         )}
+
+        <div className="mt-8 text-center">
+          <button
+            onClick={() => useLounge.getState().setNewChatOpen(true)}
+            className="text-[12px] text-faint underline decoration-edge underline-offset-4 transition-colors hover:text-muted"
+          >
+            Start in a different folder
+          </button>
         </div>
       </div>
     </div>
@@ -254,7 +303,8 @@ export default function App() {
   const isMobile = useIsMobile();
   const { leftOpen, rightOpen, activeChatId, views, history, defaultWorkspace, liveChats, appView, searchOpen, newChatOpen, customUi } =
     useLounge();
-  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const [draftRevision, bumpDrafts] = useState(0);
+  const draftEntries = useMemo(() => drafts.list(), [draftRevision]);
   const [updateReady, setUpdateReady] = useState(false);
   const [rightWidth, setRightWidth] = useState<number>(() => {
     try {
@@ -271,7 +321,17 @@ export default function App() {
   }, []);
   const view = activeChatId ? views[activeChatId] : null;
 
+  // Titles and session files arrive after the first keystroke in an optimistic
+  // chat. Backfill them so its hello-page card can reopen the right place.
   useEffect(() => {
+    if (!view) return;
+    if (drafts.updateMeta(view.chatId, { cwd: view.cwd, title: view.title, sessionFile: view.sessionFile })) {
+      bumpDrafts((v) => v + 1);
+    }
+  }, [view?.chatId, view?.cwd, view?.title, view?.sessionFile]);
+
+  useEffect(() => {
+    installDraftFlushListeners();
     useLounge.getState().setTheme(initialTheme());
     initPwa();
     startWs();
@@ -343,15 +403,54 @@ export default function App() {
     if (isMobile) useLounge.setState({ leftOpen: false, rightOpen: false });
   }, [isMobile]);
 
-  const setDraft = (chatId: string) => (s: string) => setDrafts((d) => ({ ...d, [chatId]: s }));
+  const draftMeta = (chatId: string) => {
+    const chat = useLounge.getState().views[chatId];
+    return { cwd: chat?.cwd ?? null, title: chat?.title ?? null, sessionFile: chat?.sessionFile ?? null };
+  };
+  const setDraft = (chatId: string) => (text: string) => {
+    drafts.save(chatId, text, draftMeta(chatId));
+    bumpDrafts((v) => v + 1);
+  };
+  const onAccepted = (chatId: string, submitted: string) => {
+    const current = drafts.get(chatId)?.text ?? "";
+    const next = withoutSubmittedText(current, submitted);
+    if (next === current) return;
+    drafts.save(chatId, next, draftMeta(chatId));
+    bumpDrafts((v) => v + 1);
+  };
+  const onDeleteDraft = (chatId: string) => {
+    drafts.remove(chatId);
+    bumpDrafts((v) => v + 1);
+  };
+  const onOpenDraft = (entry: DraftEntry) => {
+    const state = useLounge.getState();
+    if (!state.connected) {
+      state.toast("No connection — your draft is still saved");
+      return;
+    }
+    const live = liveChats.find((chat) => chat.chatId === entry.chatId);
+    if (live) {
+      state.setActive(live.chatId);
+      if (!views[live.chatId]) wsSend({ t: "open", chatId: live.chatId });
+      return;
+    }
+    if (entry.sessionFile) {
+      wsSend({ t: "resume", file: entry.sessionFile });
+      return;
+    }
+    // An unsent new chat has no session file to resume. Recreate it and move
+    // the saved draft to its new client id rather than losing the text.
+    const nextChatId = startNewChat(entry.cwd ?? undefined);
+    drafts.move(entry.chatId, nextChatId);
+    bumpDrafts((v) => v + 1);
+  };
   const onInsert = (path: string) => {
     if (!activeChatId) return;
     const mention = `${fileMention(path)} `;
-    setDrafts((d) => {
-      const current = d[activeChatId] ?? "";
-      const sep = current && !current.endsWith("\n") && !current.endsWith(" ") ? " " : "";
-      return { ...d, [activeChatId]: `${current}${sep}${mention}` };
-    });
+    const current = drafts.get(activeChatId)?.text ?? "";
+    const sep = current && !current.endsWith("\n") && !current.endsWith(" ") ? " " : "";
+    drafts.save(activeChatId, `${current}${sep}${mention}`, draftMeta(activeChatId));
+    bumpDrafts((v) => v + 1);
   };
 
   const workspaceRoot = view?.cwd ?? history?.summary.cwd ?? defaultWorkspace ?? "~";
@@ -434,7 +533,13 @@ export default function App() {
               </div>
             )}
             {view.error && <div className="px-4 pb-1 text-center text-[12px] text-rose">{view.error}</div>}
-            <Composer chatId={view.chatId} running={view.running} draft={drafts[view.chatId] ?? ""} setDraft={setDraft(view.chatId)} />
+            <Composer
+              chatId={view.chatId}
+              running={view.running}
+              draft={drafts.get(view.chatId)?.text ?? ""}
+              setDraft={setDraft(view.chatId)}
+              onAccepted={(submitted) => onAccepted(view.chatId, submitted)}
+            />
           </>
         ) : history ? (
           <>
@@ -451,7 +556,7 @@ export default function App() {
             </div>
           </>
         ) : (
-          <EmptyState />
+          <EmptyState draftEntries={draftEntries} onOpenDraft={onOpenDraft} onDeleteDraft={onDeleteDraft} />
         )}
       </main>
 

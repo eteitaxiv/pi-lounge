@@ -170,10 +170,19 @@ test("queue_update and session_info_changed patch meta", () => {
     { type: "queue_update", steering: ["a"], followUp: [] },
     { type: "session_info_changed", name: "My chat" },
   ]);
-  assert.deepEqual(asm.meta.queue, { steering: 1, followUp: 0 });
+  assert.deepEqual(asm.meta.queue, { steering: ["a"] });
   assert.equal(asm.meta.title, "My chat");
   assert.ok(updates[0].patch.queue);
   assert.equal(updates[1].patch.title, "My chat");
+});
+
+test("queue_update replaces the full steering array and ignores follow-up", () => {
+  const asm = new ChatViewAssembler();
+  run(asm, [
+    { type: "queue_update", steering: ["first"], followUp: [] },
+    { type: "queue_update", steering: ["second", "third"], followUp: ["not exposed"] },
+  ]);
+  assert.deepEqual(asm.meta.queue, { steering: ["second", "third"] });
 });
 
 test("user message sets lazy title from text", () => {

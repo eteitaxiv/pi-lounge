@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, useState, type ClipboardEvent, type DragEvent, type KeyboardEvent } from "react";
 import type { ChatRef, PiCommand, UiImage } from "../../../server/src/shared/protocol.ts";
-import { wsSend } from "../ws.ts";
+import { wsAbort, wsPrompt, wsRecallQueue, wsSend, WsRequestError } from "../ws.ts";
+import { prependRecalledText } from "../drafts.ts";
 import { useLounge } from "../store.ts";
 import { NATIVE_COMMANDS, parseNativeCommand, runNativeCommand } from "../nativeCommands.ts";
 import { fsUpload, searchFiles, type FileMatch } from "../api.ts";
 import { fileMention } from "../paths.ts";
 import { useEnterSends } from "../inputModality.ts";
 import { withSessionLinks } from "../../../server/src/shared/reference.ts";
-import { IconFile, IconFolder, IconLink, IconPaperclip, IconSend, IconStop, IconX } from "./icons.tsx";
+import { IconFile, IconFolder, IconLink, IconPaperclip, IconRecall, IconSend, IconStop, IconX } from "./icons.tsx";
 
 const SOURCE_LABEL: Record<string, string> = {
   lounge: "Lounge",
@@ -17,6 +18,7 @@ const SOURCE_LABEL: Record<string, string> = {
 };
 
 const EMPTY_REFS: ChatRef[] = [];
+const EMPTY_STEERING: string[] = [];
 
 async function fileToBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -47,15 +49,20 @@ export function Composer({
   onSent,
   draft,
   setDraft,
+  onAccepted,
 }: {
   chatId: string;
   running: boolean;
   onSent?: () => void;
   draft: string;
   setDraft: (s: string) => void;
+  /** Remove only the accepted submission, preserving anything typed since. */
+  onAccepted: (submittedDraft: string) => void;
 }) {
   const [images, setImages] = useState<UiImage[]>([]);
   const [sending, setSending] = useState(false);
+  const [recalling, setRecalling] = useState(false);
+  const [stopping, setStopping] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [dragging, setDragging] = useState(false);
   const [cmdIndex, setCmdIndex] = useState(0);
@@ -75,6 +82,7 @@ export function Composer({
   const cwd = useLounge((s) => s.views[chatId]?.cwd || s.defaultWorkspace || "~");
   const toast = useLounge((s) => s.toast);
   const refs = useLounge((s) => s.chatRefs[chatId] ?? EMPTY_REFS);
+  const steering = useLounge((s) => s.views[chatId]?.queue.steering ?? EMPTY_STEERING);
   const enterSends = useEnterSends();
 
   useEffect(() => {
@@ -210,10 +218,12 @@ export function Composer({
   const selectCommand = (c: PiCommand) => {
     const native = c.source === "lounge" ? NATIVE_COMMANDS.find((n) => n.name === c.name) : undefined;
     if (native && !native.takesArgs) {
-      setDraft("");
+      const submitted = draft;
       setCmdDismissed(true);
-      void runNativeCommand(chatId, native.name, "");
-      taRef.current?.focus();
+      void runNativeCommand(chatId, native.name, "").then((handled) => {
+        if (handled) onAccepted(submitted);
+        taRef.current?.focus();
+      });
       return;
     }
     setDraft(`/${c.name} `);
@@ -228,27 +238,94 @@ export function Composer({
   };
 
   const send = async () => {
-    const text = withSessionLinks(draft.trim(), refs);
+    const submittedDraft = draft;
+    const text = withSessionLinks(submittedDraft.trim(), refs);
     if ((!text && images.length === 0) || sending) return;
+    const submittedImages = images;
+    const submittedRefs = refs;
     setSending(true);
     const native = parseNativeCommand(text);
     if (native) {
-      setDraft("");
-      setImages([]);
+      const handled = await runNativeCommand(chatId, native.name, native.args);
+      if (handled) {
+        onAccepted(submittedDraft);
+        setImages([]);
+        for (const ref of submittedRefs) useLounge.getState().removeChatRef(chatId, ref.id);
+        onSent?.();
+      }
       setSending(false);
-      void runNativeCommand(chatId, native.name, native.args);
-      onSent?.();
       taRef.current?.focus();
       return;
     }
     if (text.startsWith("/")) useLounge.getState().noteCommandSent(chatId);
-    wsSend({ t: "prompt", chatId, message: text, images: images.length ? images : undefined });
-    setDraft("");
-    setImages([]);
-    if (refs.length) useLounge.getState().clearChatRefs(chatId);
-    setSending(false);
-    onSent?.();
-    taRef.current?.focus();
+    try {
+      // Keep the complete submission in place until pi has accepted it. A
+      // browser socket write alone proves nothing about server delivery.
+      await wsPrompt({
+        chatId,
+        message: text,
+        images: submittedImages.length ? submittedImages : undefined,
+      });
+      onAccepted(submittedDraft);
+      // Remove only attachments belonging to this submission; anything added
+      // while confirmation was outstanding belongs to the next message.
+      setImages((current) => {
+        const samePrefix = submittedImages.every((image, index) => current[index] === image);
+        return samePrefix ? current.slice(submittedImages.length) : current;
+      });
+      for (const ref of submittedRefs) useLounge.getState().removeChatRef(chatId, ref.id);
+      onSent?.();
+      taRef.current?.focus();
+    } catch (error: any) {
+      if (error instanceof WsRequestError && error.kind === "offline") {
+        toast("No connection — your message is still in the composer");
+      } else if (error instanceof WsRequestError && error.kind === "unconfirmed") {
+        toast("Send unconfirmed — check the chat before retrying; your message is still here");
+      } else {
+        toast(`${error?.message ?? "Send failed"} — your message is still in the composer`);
+      }
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const restoreSteering = (messages: string[]) => {
+    const recalled = messages.join("\n\n");
+    if (!recalled.trim()) return;
+    setDraft(prependRecalledText(draftRef.current, recalled));
+    requestAnimationFrame(() => {
+      const ta = taRef.current;
+      if (ta) {
+        ta.focus();
+        ta.setSelectionRange(ta.value.length, ta.value.length);
+      }
+    });
+  };
+
+  const recallQueue = async () => {
+    if (recalling) return;
+    setRecalling(true);
+    try {
+      const result = await wsRecallQueue(chatId);
+      restoreSteering(result.steering);
+    } catch (error: any) {
+      toast(error?.kind === "offline" ? "No connection — the steering queue is unchanged" : "Could not recall the steering queue");
+    } finally {
+      setRecalling(false);
+    }
+  };
+
+  const stop = async () => {
+    if (stopping) return;
+    setStopping(true);
+    try {
+      const result = await wsAbort(chatId);
+      restoreSteering(result.steering);
+    } catch (error: any) {
+      toast(error?.kind === "offline" ? "No connection — could not stop the turn" : "Stop unconfirmed — check the chat");
+    } finally {
+      setStopping(false);
+    }
   };
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -369,6 +446,34 @@ export function Composer({
   return (
     <div className="safe-bottom px-3 pb-3 pt-1 sm:px-4">
       <div className="mx-auto w-full max-w-3xl">
+        {steering.length > 0 && (
+          <section className="mb-2 overflow-hidden rounded-2xl border border-edge bg-surface/80 shadow-soft" data-steering-queue>
+            <div className="flex items-center justify-between gap-3 border-b border-edge px-3 py-2">
+              <span className="font-mono text-[10px] uppercase tracking-[0.08em] text-faint">
+                Queued · {steering.length}
+              </span>
+              <button
+                onClick={() => void recallQueue()}
+                disabled={recalling}
+                className="flex min-h-8 items-center gap-1.5 rounded-lg border border-edge px-2.5 py-1 text-[11.5px] text-muted transition-colors hover:bg-surface2 hover:text-ink disabled:opacity-50"
+                title="Return all queued steering messages to the composer"
+              >
+                <IconRecall size={12} />
+                {recalling ? "Recalling…" : "Recall to input"}
+              </button>
+            </div>
+            <div className="max-h-40 overflow-y-auto overscroll-contain p-1.5">
+              {steering.map((text, index) => (
+                <div key={`${index}:${text}`} className="flex items-start gap-2.5 rounded-xl px-2 py-1.5 text-[12.5px]">
+                  <span className="mt-0.5 shrink-0 rounded-md border border-edge bg-surface2 px-1.5 py-0.5 font-mono text-[9.5px] text-faint">
+                    steer
+                  </span>
+                  <span className="min-w-0 whitespace-pre-wrap break-words text-muted [overflow-wrap:anywhere]">{text}</span>
+                </div>
+              ))}
+            </div>
+          </section>
+        )}
         {refs.length > 0 && (
           <div className="mb-2 flex flex-wrap gap-1.5 px-1">
             {refs.map((r) => (
@@ -539,34 +644,39 @@ export function Composer({
             <span className="hidden text-[11px] text-faint sm:inline">
               {uploading
                 ? "uploading…"
-                : running
-                  ? enterSends
-                    ? "Enter queues a steering message"
-                    : "Send queues a steering message"
-                  : enterSends
-                    ? "Enter to send · Shift+Enter for a new line · / commands · @ files"
-                    : "Enter for a new line · / commands · @ files"}
+                : sending
+                  ? "Waiting for Lounge to accept…"
+                  : running
+                    ? enterSends
+                      ? "Enter queues a steering message"
+                      : "Steer queues into the current turn"
+                    : enterSends
+                      ? "Enter to send · Shift+Enter for a new line · / commands · @ files"
+                      : "Enter for a new line · / commands · @ files"}
             </span>
             <div className="ml-auto flex items-center gap-2">
-              {running ? (
+              {running && (
                 <button
-                  onClick={() => wsSend({ t: "abort", chatId })}
-                  className="flex h-10 items-center gap-1.5 rounded-xl border border-edge bg-surface2 px-3 text-[12.5px] font-medium text-ink transition-colors hover:border-rose/50 hover:text-rose sm:h-8"
+                  onClick={() => void stop()}
+                  disabled={stopping}
+                  className="flex h-10 items-center gap-1.5 rounded-xl border border-edge bg-surface2 px-3 text-[12.5px] font-medium text-ink transition-colors hover:border-rose/50 hover:text-rose disabled:opacity-50 sm:h-8"
                   title="stop"
                 >
                   <IconStop size={12} />
-                  Stop
-                </button>
-              ) : (
-                <button
-                  onClick={() => void send()}
-                  disabled={!draft.trim() && images.length === 0 && refs.length === 0}
-                  className="flex h-10 w-10 items-center justify-center rounded-xl bg-accent text-accent-ink shadow-soft transition-all hover:brightness-105 active:scale-95 disabled:opacity-25 disabled:shadow-none sm:h-8 sm:w-8"
-                  title="send"
-                >
-                  <IconSend size={15} strokeWidth={2.2} />
+                  {stopping ? "Stopping…" : "Stop"}
                 </button>
               )}
+              <button
+                onClick={() => void send()}
+                disabled={sending || (!draft.trim() && images.length === 0 && refs.length === 0)}
+                className={`flex h-10 items-center justify-center gap-1.5 rounded-xl bg-accent text-accent-ink shadow-soft transition-all hover:brightness-105 active:scale-95 disabled:opacity-25 disabled:shadow-none sm:h-8 ${
+                  running ? "px-3 text-[12.5px] font-semibold" : "w-10 sm:w-8"
+                }`}
+                title={running ? "steer" : "send"}
+              >
+                <IconSend size={15} strokeWidth={2.2} />
+                {running ? (sending ? "Sending…" : "Steer") : null}
+              </button>
             </div>
           </div>
         </div>

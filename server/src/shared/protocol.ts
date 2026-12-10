@@ -60,7 +60,8 @@ export interface SessionStats {
 
 export interface ChatMeta {
   running: boolean;
-  queue: { steering: number; followUp: number };
+  /** Full pending steering text, supplied by pi's queue_update events. */
+  queue: { steering: string[] };
   toolRunning: { name: string; args: any } | null;
   /** Transient extension status line (setStatus) — not transcript. */
   status: string | null;
@@ -457,8 +458,9 @@ export type ClientMessage =
   | { t: "open"; chatId: string }
   | { t: "new"; cwd?: string; chatId?: string }
   | { t: "resume"; file: string }
-  | { t: "prompt"; chatId: string; message: string; images?: UiImage[] }
-  | { t: "abort"; chatId: string }
+  | { t: "prompt"; chatId: string; message: string; images?: UiImage[]; requestId?: string }
+  | { t: "abort"; chatId: string; requestId?: string }
+  | { t: "recall_queue"; chatId: string; requestId?: string }
   | { t: "close"; chatId: string }
   | { t: "ui_response"; chatId: string; id: string; response: any }
   | { t: "models"; chatId: string }
@@ -496,5 +498,9 @@ export type ServerMessage =
   | { t: "fork_result"; chatId: string; text: string | null; cancelled: boolean }
   | { t: "commands"; chatId: string; commands: PiCommand[] }
   | { t: "command_handled"; chatId: string; command: string }
+  | { t: "prompt_accepted"; chatId: string; requestId: string; disposition?: string }
+  | { t: "queue_recalled"; chatId: string; requestId: string; steering: string[] }
+  | { t: "abort_done"; chatId: string; requestId: string; steering: string[] }
+  | { t: "request_error"; requestId: string; message: string }
   | { t: "custom_ui"; chatId: string; screen: CustomUiScreen }
   | { t: "error"; message: string };
