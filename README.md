@@ -318,6 +318,14 @@ checkboxes, a "Type something." field per question, and one Submit/Decline.
 widget above the composer. Both tools keep the names and parameter shapes of
 the third-party tools they replace.
 
+The same panel is the universal surface for **every** extension's dialogs.
+Any command built on pi's `select` / `confirm` / `input` — the settings
+wizards of `/imagerouter`, `/adaptive`, `/title-settings`, or any extension
+you install — renders as a non-blocking card: options exactly as the
+extension wrote them, a filter field for long catalogs, the raising command
+in the header, and a composer that clears as soon as the wizard opens
+instead of waiting for you to finish it.
+
 ### The Lounge companion extension — rendering guide + `/lounge`
 
 Ships inside Lounge (`server/src/extensions/lounge-guide.ts`) and loads into

@@ -7,15 +7,18 @@ import { parseRequest, type ParsedOption, type ParsedRequest } from "./extension
 import { AskPanel } from "./AskPanel.tsx";
 
 /**
- * Extension dialogs (ask_user_question etc.) as a non-blocking side panel.
+ * Extension dialogs (select / confirm / input / editor from any extension,
+ * ask_user_question, settings wizards) as a non-blocking side panel.
  *
- * The RPC fallback folds options/previews into the title string, so we parse
- * them back out: clean option rows (not duplicated text chips), real
- * checkboxes for multi-select, monospace previews, and a wrapping textarea
- * for free-text answers. The conversation stays visible — questions often
- * refer to images or content above.
+ * Option rows reply with the option string exactly as the extension sent it:
+ * wizards match the answer with startsWith/===, so the display split into
+ * label and detail never leaks into the reply. The pi-ete-ask fallback folds
+ * options/previews into the title, so we parse those back out: clean option
+ * rows (not duplicated text chips), real checkboxes for multi-select,
+ * monospace previews, and a wrapping textarea for free-text answers. The
+ * conversation stays visible — questions often refer to images or content
+ * above.
  */
-
 
 export function ExtensionBubbles({ chatId, requests }: { chatId: string; requests: ExtensionUiRequest[] }) {
   return (
@@ -44,9 +47,9 @@ function ExtensionCard({ chatId, request }: { chatId: string; request: Extension
       <div className="flex shrink-0 items-center gap-2 border-b border-edge bg-accent-soft px-4 py-2.5">
         <IconSparkles size={13} className="text-accent" />
         <span className="text-[10.5px] font-semibold uppercase tracking-[0.09em] text-accent">Your assistant needs you</span>
-        {parsed.header && (
-          <span className="ml-auto rounded-full border border-accent/30 px-2 py-0.5 text-[10px] font-medium text-accent">
-            {parsed.header}
+        {(parsed.header || request.command) && (
+          <span className="ml-auto rounded-full border border-accent/30 px-2 py-0.5 font-mono text-[10.5px] font-medium text-accent">
+            {parsed.header ?? request.command}
           </span>
         )}
       </div>
@@ -55,16 +58,14 @@ function ExtensionCard({ chatId, request }: { chatId: string; request: Extension
         {parsed.question && (
           <div className="whitespace-pre-wrap text-[14px] leading-relaxed text-ink">{parsed.question}</div>
         )}
-        {request.message && !parsed.question && (
-          <div className="whitespace-pre-wrap text-[13px] leading-relaxed text-muted">{request.message}</div>
+        {/* A confirm's message is the thing being confirmed ("Did you mean…?"
+            + the model id) — it must show under the title, not instead of it. */}
+        {request.message && (
+          <div className="mt-1 whitespace-pre-wrap break-words text-[13px] leading-relaxed text-muted">{request.message}</div>
         )}
 
         {parsed.mode === "select" && (
-          <div className="mt-3 space-y-1.5">
-            {parsed.options.map((opt) => (
-              <OptionRow key={opt.index} option={opt} onClick={() => respond({ value: optionLine(opt) })} />
-            ))}
-          </div>
+          <SelectOptions options={parsed.options} onPick={(opt) => respond({ value: opt.raw })} />
         )}
 
         {parsed.mode === "multi" && <MultiSelect parsed={parsed} onRespond={respond} />}
@@ -103,8 +104,42 @@ function ExtensionCard({ chatId, request }: { chatId: string; request: Extension
   );
 }
 
-function optionLine(o: ParsedOption): string {
-  return `${o.index}. ${o.label}${o.description ? ` — ${o.description}` : ""}`;
+/** Above this many options the list gets a filter field (catalogs run to 150+). */
+const FILTER_THRESHOLD = 8;
+
+function SelectOptions({ options, onPick }: { options: ParsedOption[]; onPick: (option: ParsedOption) => void }) {
+  const [query, setQuery] = useState("");
+  const filterable = options.length > FILTER_THRESHOLD;
+  const needle = query.trim().toLowerCase();
+  const shown = filterable && needle ? options.filter((o) => o.raw.toLowerCase().includes(needle)) : options;
+  return (
+    <div className="mt-3">
+      {filterable && (
+        <input
+          autoFocus
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          onKeyDown={(e) => {
+            // One survivor after filtering: Enter picks it, like the terminal.
+            if (e.key === "Enter" && shown.length === 1) {
+              e.preventDefault();
+              onPick(shown[0]);
+            }
+          }}
+          placeholder="Type to filter…"
+          className="mb-2 h-9 w-full rounded-xl border border-edge bg-surface px-3 text-[12.5px] text-ink outline-none placeholder:text-faint focus:border-accent/50"
+        />
+      )}
+      {shown.length === 0 && (
+        <div className="px-1 py-2 text-[12px] text-faint">No option matches “{query.trim()}”.</div>
+      )}
+      <div className="space-y-1.5">
+        {shown.map((opt, i) => (
+          <OptionRow key={`${i}-${opt.index}`} option={opt} onClick={() => onPick(opt)} />
+        ))}
+      </div>
+    </div>
+  );
 }
 
 function OptionRow({ option, onClick }: { option: ParsedOption; onClick: () => void }) {

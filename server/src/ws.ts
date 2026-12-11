@@ -61,17 +61,43 @@ export function registerWs(app: FastifyInstance, manager: ChatManager, scanner: 
               const summary = await scanner.byId(id);
               return summary ? scanner.reference(summary.file) : null;
             });
-            const disposition = await manager.prompt(msg.chatId, message, msg.images);
-            // Extension commands are consumed without a run; tell the client so
-            // it can echo the command and explain if nothing renders.
-            if (disposition === "handled") {
-              send({ t: "command_handled", chatId: msg.chatId, command: msg.message.trim() });
-            }
-            // Acceptance, not run completion: this is the only point at which
-            // the composer may clear its submitted text.
-            if (msg.requestId) {
+            // Acceptance, not run completion: only an acknowledgement may clear
+            // the composer's submitted text. Normally pi's disposition is that
+            // acknowledgement — but pi reports "handled" only after an
+            // extension command's handler returns, and a settings wizard
+            // (/imagerouter, /adaptive…) waits on a dialog first. The child
+            // opening a dialog during a slash prompt is proof that pi accepted
+            // the command, so acknowledge then; otherwise the composer would
+            // sit on "Waiting for Lounge to accept…" until its timeout while
+            // the wizard politely waits for the user.
+            let acknowledged = !msg.requestId;
+            let echoed = false;
+            const acknowledge = (disposition: string | undefined) => {
+              if (acknowledged) return;
+              acknowledged = true;
               send({ t: "prompt_accepted", chatId: msg.chatId, requestId: msg.requestId, disposition });
-            }
+            };
+            // Extension commands are consumed without a run; echo the invocation
+            // once — when the wizard opens, or when the command finishes.
+            const echo = () => {
+              if (echoed) return;
+              echoed = true;
+              send({ t: "command_handled", chatId: msg.chatId, command: msg.message.trim() });
+            };
+            const slash = message.trim().startsWith("/");
+            const disposition = await manager.prompt(
+              msg.chatId,
+              message,
+              msg.images,
+              slash
+                ? () => {
+                    acknowledge("handled");
+                    echo();
+                  }
+                : undefined,
+            );
+            if (disposition === "handled") echo();
+            acknowledge(disposition);
             break;
           }
           case "recall_queue": {

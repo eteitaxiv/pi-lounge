@@ -124,6 +124,8 @@ export interface ExtensionUiRequest {
   notifyType?: string;
   /** Structured pi-ete-ask questionnaire (method "ask"). */
   ask?: AskQuestionnaire;
+  /** The slash command whose handler raised this dialog, e.g. "/imagerouter". */
+  command?: string;
   [key: string]: any;
 }
 

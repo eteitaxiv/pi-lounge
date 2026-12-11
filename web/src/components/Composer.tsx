@@ -275,7 +275,9 @@ export function Composer({
       });
       for (const ref of submittedRefs) useLounge.getState().removeChatRef(chatId, ref.id);
       onSent?.();
-      taRef.current?.focus();
+      // A command whose wizard opened a dialog is acknowledged while that
+      // dialog is up: the keyboard belongs to the question, not to us.
+      if (!useLounge.getState().views[chatId]?.extensionUi?.length) taRef.current?.focus();
     } catch (error: any) {
       if (error instanceof WsRequestError && error.kind === "offline") {
         toast("No connection — your message is still in the composer");

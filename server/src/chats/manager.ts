@@ -63,6 +63,13 @@ interface LiveChat {
   bridgeTimer: NodeJS.Timeout | null;
   /** Ids of custom UIs that closed — ignore late re-renders. */
   closedCustomUi: Set<string>;
+  /**
+   * One-shot: fires when the child opens a dialog or terminal UI while a
+   * prompt is pending (see `prompt`).
+   */
+  dialogHook: (() => void) | null;
+  /** The slash command behind the pending prompt, e.g. "/imagerouter". */
+  pendingCommand: string | null;
 }
 
 /**
@@ -215,6 +222,8 @@ export class ChatManager {
       bridgeDir,
       bridgeTimer: null,
       closedCustomUi: new Set(),
+      dialogHook: null,
+      pendingCommand: null,
     };
     this.chats.set(chatId, chat);
     chat.bridgeTimer = setInterval(() => this.drainBridge(chatId), 150);
@@ -252,26 +261,61 @@ export class ChatManager {
     return snap;
   }
 
-  async prompt(chatId: string, message: string, images?: UiImage[]): Promise<string | undefined> {
+  /**
+   * Submit a prompt. Returns pi's disposition (`started` / `queued` /
+   * `handled`) once the child answers.
+   *
+   * `onDialog` fires once when the child opens a dialog (select / confirm /
+   * input / editor) or a captured terminal UI while this prompt is pending.
+   * pi awaits an extension command's handler before it reports `handled`, so a
+   * settings wizard that blocks on `ctx.ui.select` would otherwise hold the
+   * acknowledgement until the user answers — which the composer would read
+   * as a lost send. The first dialog is proof that pi accepted the command.
+   * Ambient records (notify / setStatus / setWidget) do not count: those also
+   * come from before_agent_start hooks of prompt-template runs, which pi has
+   * not accepted yet at that point.
+   */
+  async prompt(
+    chatId: string,
+    message: string,
+    images?: UiImage[],
+    onDialog?: () => void,
+  ): Promise<string | undefined> {
     const c = this.chats.get(chatId);
     if (!c) throw new Error("chat not found");
     await c.ready;
-    if (c.view.meta.running) {
-      // Queue a steering message while the agent works (pi requires an explicit behavior).
+    c.dialogHook = onDialog ?? null;
+    // Remember which command is asking so its dialogs can say so — the
+    // request itself carries only the extension's title text.
+    c.pendingCommand = /^\s*\/\S+/.test(message) ? message.trim().split(/\s+/)[0] : null;
+    try {
+      if (c.view.meta.running) {
+        // Queue a steering message while the agent works (pi requires an explicit behavior).
+        const res = await c.child.send({
+          type: "prompt",
+          message,
+          images: images?.map((i) => ({ type: "image", data: i.data, mimeType: i.mimeType })),
+          streamingBehavior: "steer",
+        });
+        return res?.disposition;
+      }
       const res = await c.child.send({
         type: "prompt",
         message,
         images: images?.map((i) => ({ type: "image", data: i.data, mimeType: i.mimeType })),
-        streamingBehavior: "steer",
       });
       return res?.disposition;
+    } finally {
+      c.dialogHook = null;
+      c.pendingCommand = null;
     }
-    const res = await c.child.send({
-      type: "prompt",
-      message,
-      images: images?.map((i) => ({ type: "image", data: i.data, mimeType: i.mimeType })),
-    });
-    return res?.disposition;
+  }
+
+  /** The child produced something the user must act on while a prompt is pending. */
+  private signalDialog(c: LiveChat): void {
+    const hook = c.dialogHook;
+    c.dialogHook = null;
+    hook?.();
   }
 
   /** Slash commands available in this chat (extension commands, templates, skills). */
@@ -607,6 +651,7 @@ export class ChatManager {
             readOnly: data.readOnly === true,
             ts: typeof data.ts === "number" ? data.ts : undefined,
           });
+          this.signalDialog(c);
         } else if (f.endsWith(".closed.json")) {
           const data = JSON.parse(readFileSync(full, "utf8"));
           rmSync(full, { force: true });
@@ -643,8 +688,17 @@ export class ChatManager {
         }
       }
       if (["select", "confirm", "input", "editor"].includes(method)) {
-        c.extensionUi.push(record);
-        this.emitExtensionUi(chatId, record);
+        // The record is an extension_ui_request; name the required fields so the
+        // dialog carries its id, method and the raising command on the wire.
+        const dialog: ExtensionUiRequest = {
+          ...record,
+          id: String(record.id),
+          method,
+          ...(c.pendingCommand ? { command: c.pendingCommand } : {}),
+        };
+        c.extensionUi.push(dialog);
+        this.emitExtensionUi(chatId, dialog);
+        this.signalDialog(c);
       } else if (method === "setStatus") {
         // Transient status line (e.g. adaptive reasoning) — header, not transcript.
         const status = record.statusText ? String(record.statusText) : null;
